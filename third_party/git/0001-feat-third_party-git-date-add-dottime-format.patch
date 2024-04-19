@@ -54,10 +54,10 @@ index 68a260c214..1485e3808f 100644
 --- a/date.c
 +++ b/date.c
 @@ -347,6 +347,21 @@ const char *show_date(timestamp_t time, int tz, const struct date_mode *mode)
- 				tm->tm_mday,
- 				tm->tm_hour, tm->tm_min, tm->tm_sec,
- 				sign, tz / 100, tz % 100);
-+	} else if (mode->type == DATE_DOTTIME) {
+ 			tz = abs(tz);
+ 			strbuf_addf(&timebuf, "%02d:%02d", tz / 100, tz % 100);
+ 		}
++	} else if (mode.type == DATE_DOTTIME) {
 +		char sign = (tz >= 0) ? '+' : '-';
 +		tz = abs(tz);
 +
@@ -72,7 +72,7 @@ index 68a260c214..1485e3808f 100644
 +				tm->tm_mday,
 +				tm->tm_hour, tm->tm_min,
 +				sign, tz / 100, tz % 100);
- 	} else if (mode->type == DATE_RFC2822)
+ 	} else if (mode.type == DATE_RFC2822)
  		strbuf_addf(&timebuf, "%.3s, %d %.3s %d %02d:%02d:%02d %+05d",
  			weekday_names[tm->tm_wday], tm->tm_mday,
 @@ -955,6 +970,8 @@ static enum date_mode_type parse_date_type(const char *format, const char **end)

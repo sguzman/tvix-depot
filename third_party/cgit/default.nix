@@ -32,8 +32,8 @@ stdenv.mkDerivation rec {
       # we have to give cgit a git with dottime support to build
       git' = pkgs.git.overrideAttrs (old: {
         src = pkgs.fetchurl {
-          url = "https://github.com/git/git/archive/refs/tags/v2.44.2.tar.gz";
-          hash = "sha256-3h0LBfAD4MXfZc0tjWQDO81UdbRo3w5C0W7j7rr9m9I=";
+          url = "https://github.com/git/git/archive/refs/tags/v2.46.0.tar.gz";
+          hash = "sha256:08d2c4w0y8i4dp764aaxvz42szim7ykv8j9hrg90cs2090b2z9yr";
         };
         patches = (old.patches or [ ]) ++ [
           ../git/0001-feat-third_party-git-date-add-dottime-format.patch
