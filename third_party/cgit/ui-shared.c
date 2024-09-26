@@ -906,8 +906,8 @@ static int print_this_commit_option(void)
 	return 0;
 }
 
-static int print_branch_option(const char *refname, const struct object_id *oid,
-			       int flags, void *cb_data)
+static int print_branch_option(const char *refname, const char *referent UNUSED,
+			       const struct object_id *oid, int flags, void *cb_data)
 {
 	char *name = (char *)refname;
 	html_option(name, name, ctx.qry.head);

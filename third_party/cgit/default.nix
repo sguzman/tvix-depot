@@ -27,25 +27,12 @@ stdenv.mkDerivation rec {
   #
   # TODO(tazjin): Add an assert for this somewhere so we notice it on
   # channel bumps.
-  preBuild =
-    let
-      # we have to give cgit a git with dottime support to build
-      git' = pkgs.git.overrideAttrs (old: {
-        src = pkgs.fetchurl {
-          url = "https://github.com/git/git/archive/refs/tags/v2.46.0.tar.gz";
-          hash = "sha256:08d2c4w0y8i4dp764aaxvz42szim7ykv8j9hrg90cs2090b2z9yr";
-        };
-        patches = (old.patches or [ ]) ++ [
-          ../git/0001-feat-third_party-git-date-add-dottime-format.patch
-        ];
-      });
-    in
-    ''
-      rm -rf git # remove submodule dir ...
-      cp -r --no-preserve=ownership,mode ${pkgs.srcOnly git'} git
-      makeFlagsArray+=(prefix="$out" CGIT_SCRIPT_PATH="$out/cgit/")
-      cat tvl-extra.css >> cgit.css
-    '';
+  preBuild = ''
+    rm -rf git # remove submodule dir ...
+    cp -r --no-preserve=ownership,mode ${pkgs.srcOnly depot.third_party.git} git
+    makeFlagsArray+=(prefix="$out" CGIT_SCRIPT_PATH="$out/cgit/")
+    cat tvl-extra.css >> cgit.css
+  '';
 
   stripDebugList = [ "cgit" ];
 

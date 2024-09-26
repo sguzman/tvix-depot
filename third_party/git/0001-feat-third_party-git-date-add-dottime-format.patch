@@ -1,4 +1,4 @@
-From 2fd675c5379dcfa7a2c3465e325cdea8faa2b95c Mon Sep 17 00:00:00 2001
+From 54ebfe91e3791ca9bb6d3214cedbdff7e8050b89 Mon Sep 17 00:00:00 2001
 From: Vincent Ambo <tazjin@google.com>
 Date: Mon, 6 Jan 2020 16:00:52 +0000
 Subject: [PATCH] feat(third_party/git/date): add "dottime" format
@@ -14,18 +14,18 @@ This is implemented as a new format because the timestamp needs to be
 rendered both as UTC and including the offset, an implementation using
 a strftime formatting string is not sufficient.
 ---
- Documentation/rev-list-options.txt |  3 +++
- builtin/blame.c                    |  3 +++
- date.c                             | 17 +++++++++++++++++
- date.h                             |  3 ++-
- t/t0006-date.sh                    |  2 ++
+ Documentation/rev-list-options.txt  |  3 +++
+ builtin/blame.c                     |  3 +++
+ date.c                              | 17 +++++++++++++++++
+ date.h                              |  3 ++-
+ t/t0006-date.sh                     |  2 ++
  5 files changed, 27 insertions(+), 1 deletion(-)
 
 diff --git a/Documentation/rev-list-options.txt b/Documentation/rev-list-options.txt
-index fd4f4e26c9..1f7ab97865 100644
+index 785c0786e0..441273bca4 100644
 --- a/Documentation/rev-list-options.txt
 +++ b/Documentation/rev-list-options.txt
-@@ -1054,6 +1054,9 @@ omitted.
+@@ -1133,6 +1133,9 @@ omitted.
  1970).  As with `--raw`, this is always in UTC and therefore `-local`
  has no effect.
  
@@ -36,12 +36,12 @@ index fd4f4e26c9..1f7ab97865 100644
  except for %s, %z, and %Z, which are handled internally.
  Use `--date=format:%c` to show the date in your system locale's
 diff --git a/builtin/blame.c b/builtin/blame.c
-index 8d15b68afc..e0cdf418f5 100644
+index c470654c7e..fb17fbec20 100644
 --- a/builtin/blame.c
 +++ b/builtin/blame.c
-@@ -1009,6 +1009,9 @@ int cmd_blame(int argc, const char **argv, const char *prefix)
+@@ -1042,6 +1042,9 @@ int cmd_blame(int argc,
  	case DATE_STRFTIME:
- 		blame_date_width = strlen(show_date(0, 0, &blame_date_mode)) + 1; /* add the null */
+ 		blame_date_width = strlen(show_date(0, 0, blame_date_mode)) + 1; /* add the null */
  		break;
 +	case DATE_DOTTIME:
 +		blame_date_width = sizeof("2006-10-19T15·00-0700");
@@ -50,10 +50,10 @@ index 8d15b68afc..e0cdf418f5 100644
  	blame_date_width -= 1; /* strip the null */
  
 diff --git a/date.c b/date.c
-index 68a260c214..1485e3808f 100644
+index 17a95077cf..5745613888 100644
 --- a/date.c
 +++ b/date.c
-@@ -347,6 +347,21 @@ const char *show_date(timestamp_t time, int tz, const struct date_mode *mode)
+@@ -356,6 +356,21 @@ const char *show_date(timestamp_t time, int tz, struct date_mode mode)
  			tz = abs(tz);
  			strbuf_addf(&timebuf, "%02d:%02d", tz / 100, tz % 100);
  		}
@@ -75,7 +75,7 @@ index 68a260c214..1485e3808f 100644
  	} else if (mode.type == DATE_RFC2822)
  		strbuf_addf(&timebuf, "%.3s, %d %.3s %d %02d:%02d:%02d %+05d",
  			weekday_names[tm->tm_wday], tm->tm_mday,
-@@ -955,6 +970,8 @@ static enum date_mode_type parse_date_type(const char *format, const char **end)
+@@ -1011,6 +1026,8 @@ static enum date_mode_type parse_date_type(const char *format, const char **end)
  		return DATE_UNIX;
  	if (skip_prefix(format, "format", end))
  		return DATE_STRFTIME;
@@ -85,7 +85,7 @@ index 68a260c214..1485e3808f 100644
  	 * Please update $__git_log_date_formats in
  	 * git-completion.bash when you add new formats.
 diff --git a/date.h b/date.h
-index 5d4eaba0a9..ff8fdffdbf 100644
+index 0747864fd7..a32bd6e809 100644
 --- a/date.h
 +++ b/date.h
 @@ -17,7 +17,8 @@ enum date_mode_type {
@@ -99,10 +99,10 @@ index 5d4eaba0a9..ff8fdffdbf 100644
  
  struct date_mode {
 diff --git a/t/t0006-date.sh b/t/t0006-date.sh
-index 2490162071..7ce4fe1927 100755
+index 53ced36df4..b0dcb19bd2 100755
 --- a/t/t0006-date.sh
 +++ b/t/t0006-date.sh
-@@ -51,9 +51,11 @@ check_show short "$TIME" '2016-06-15'
+@@ -56,9 +56,11 @@ check_show short "$TIME" '2016-06-15'
  check_show default "$TIME" 'Wed Jun 15 16:13:20 2016 +0200'
  check_show raw "$TIME" '1466000000 +0200'
  check_show unix "$TIME" '1466000000'
@@ -115,5 +115,5 @@ index 2490162071..7ce4fe1927 100755
  check_show 'format:%z' "$TIME" '+0200'
  check_show 'format-local:%z' "$TIME" '+0000'
 -- 
-2.35.3
+2.48.1
 
