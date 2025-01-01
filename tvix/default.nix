@@ -36,6 +36,9 @@ let
     ];
   };
 
+  # Maximum crate limit as of 2025-03-18. Should be reduced whenever there is an
+  # opportunity.
+  crateLimit = 572;
 in
 {
   inherit crates protos;
@@ -120,12 +123,29 @@ in
       };
     };
 
+  # Tvix has grown a very large dependency closure, which we need to do
+  # something about. For the time being, we prevent it from growing larger.
+  checkDependencyCount = pkgs.runCommand "check-deps-count" { } ''
+    grep '^name =' ${./Cargo.lock} | awk -v max=${toString crateLimit} '
+      NR > max {
+        print "\033[31mError: Change adds additional Tvix dependencies!\033[0m\n" > "/dev/stderr"
+        print "Increasing the total number of dependencies is not allowed." > "/dev/stderr"
+        print "To add a new dependency, refactor to remove an existing one first." > "/dev/stderr"
+        print "Ask in #tvl if you have questions about this.\n" > "/dev/stderr"
+        exit 1
+      }
+    '
+
+    touch $out
+  '';
+
   meta.ci.targets = [
     "clippy"
     "shell"
     "shell-integration"
     "rust-docs"
     "crate2nix-check"
+    "checkDependencyCount"
   ];
 
   utils = import ./utils.nix { inherit pkgs lib depot; };
