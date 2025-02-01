@@ -66,6 +66,7 @@ binds {
     Mod+U { spawn "tars-widget"; }
     Mod+Shift+T { spawn "alacritty"; } // fallback terminal
     Mod+D { spawn "xfce4-appfinder" "--disable-server"; }
+    Mod+M { spawn "wl-kbptr"; }
     Super+Alt+L { spawn "swaylock" "-fFkl" "-c" "#008080"; }
     Super+B { spawn "emacsclient" "-e" "(niri-go-anywhere-external)"; }
 

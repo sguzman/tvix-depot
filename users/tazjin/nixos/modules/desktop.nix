@@ -41,6 +41,7 @@
     waybar
     wdisplays
     wl-clipboard
+    wl-kbptr
     wl-mirror
     wlr-randr
     xfce.xfce4-appfinder
