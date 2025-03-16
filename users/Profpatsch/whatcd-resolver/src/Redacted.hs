@@ -22,6 +22,7 @@ import Data.Error.Tree
 import Data.List qualified as List
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (catMaybes)
+import Data.Text qualified as Text
 import Data.Text.IO qualified as Text.IO
 import Data.Time (NominalDiffTime, UTCTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
@@ -1144,8 +1145,15 @@ bencodeTorrentParser =
           pure Info {..}
     pure TorrentFile {..}
 
-getTorrentFilePath :: (MonadPostgres m, HasField "torrentId" dat Int, HasField "fileId" dat Natural) => dat -> m (Maybe FilePath)
-getTorrentFilePath dat = do
+getTorrentFilePath ::
+  ( MonadPostgres m,
+    HasField "torrentId" dat Int,
+    HasField "fileId" dat Natural,
+    MonadOtel m
+  ) =>
+  dat ->
+  m (T2 "torrent" (Maybe FilePath) "coverArt" (Maybe FilePath))
+getTorrentFilePath dat = inSpan' "getTorrentFilePath" $ \span -> do
   mTorrent <-
     runTransaction $
       queryFirstRowWithMaybe
@@ -1160,9 +1168,59 @@ getTorrentFilePath dat = do
             (lmap (Postgres.fromBinary) parseBencode >>> bencodeTorrentParser)
         )
   if
-    | Just torrent <- mTorrent ->
-        pure $
-          torrent.info.files
-            & atMay dat.fileId
-            <&> (\f -> (torrent.info.name & textToString) </> (f.path <&> textToString & foldl' (</>) ""))
-    | otherwise -> pure Nothing
+    | Just torrent <- mTorrent -> do
+        addAttribute span "torrent.found" True
+        let mfile =
+              torrent.info.files
+                & atMay dat.fileId
+                <&> ( \f ->
+                        (torrent.info.name & textToString)
+                          </> (f.path <&> textToString & foldl' (</>) "")
+                    )
+        addAttribute span "torrent.file" (toOtelJsonAttr (mfile <&> stringToText))
+        let mcoverArt =
+              torrent.info.files
+                -- search for cover only on toplevel
+                & mapMaybe
+                  ( \f -> case f.path of
+                      [fn] -> Just fn
+                      _ -> Nothing
+                  )
+                & findCoverArtInDirectory
+                <&> ( \f ->
+                        (torrent.info.name & textToString)
+                          </> textToString f
+                    )
+        addAttribute span "torrent.cover" (toOtelJsonAttr (mcoverArt <&> stringToText))
+        pure $ t2 #torrent mfile #coverArt mcoverArt
+    | otherwise -> do
+        addAttribute span "torrent.found" False
+        pure $ t2 #torrent Nothing #coverArt Nothing
+
+-- | Try to find something that looks like cover art in the given list of file names.
+findCoverArtInDirectory :: [Text] -> Maybe Text
+findCoverArtInDirectory fileNames = do
+  let coverArts = mapMaybe (\f -> (f,) <$> (isCoverArt f)) fileNames
+  -- filter by priority, take the cover art with lowest priority
+  coverArts & List.sortOn snd & headMay <&> fst
+  where
+    isCoverArt :: Text -> Maybe Natural
+    isCoverArt t = case Text.toLower t of
+      "cover.jpg" -> Just 1
+      "cover.jpeg" -> Just 1
+      "cover.png" -> Just 1
+      "folder.jpg" -> Just 1
+      "folder.jpeg" -> Just 1
+      "folder.png" -> Just 1
+      -- now we check for subset and prefer “front” over “back”
+      other ->
+        if
+          | Text.isInfixOf "cover" other,
+            Text.isInfixOf "front" other ->
+              Just 2
+          | Text.isInfixOf "cover" other -> Just 3
+          -- anything that is png or jpg
+          | Text.isSuffixOf ".jpg" other -> Just 4
+          | Text.isSuffixOf ".jpeg" other -> Just 4
+          | Text.isSuffixOf ".png" other -> Just 4
+          | otherwise -> Nothing

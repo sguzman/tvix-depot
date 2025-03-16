@@ -343,9 +343,29 @@ htmlUi = do
                                  transmissionTorrentEndpoint = "/files"
 
                              mFilePath <- getTorrentFilePath dat.queryArgs
-                             case mFilePath of
+                             case mFilePath.torrent of
                                Nothing -> do
                                  pure $ e21 #err "Torrent file not found"
+                               Just filePath -> do
+                                 let redirectPath = transmissionTorrentEndpoint <> "/" <> (filePath & stringToText)
+                                 pure $ e22 #redirectTo (textToBytesUtf8 redirectPath)
+                         )
+                     ),
+                     ( "serve/torrent/cover",
+                       HtmlWithQueryArgsRedirect
+                         ( do
+                             torrentId <- singleQueryArgument "torrent-id" parseRedactedId
+                             fileId <- singleQueryArgument "file-id" (Field.utf8 >>> Field.decimalNatural)
+                             pure $ t2 #torrentId torrentId #fileId fileId
+                         )
+                         ( \dat _span -> do
+                             let transmissionTorrentEndpoint :: Text
+                                 transmissionTorrentEndpoint = "/files"
+
+                             mFilePath <- getTorrentFilePath dat.queryArgs
+                             case mFilePath.coverArt of
+                               Nothing -> do
+                                 pure $ e21 #err "Torrent cover not found"
                                Just filePath -> do
                                  let redirectPath = transmissionTorrentEndpoint <> "/" <> (filePath & stringToText)
                                  pure $ e22 #redirectTo (textToBytesUtf8 redirectPath)

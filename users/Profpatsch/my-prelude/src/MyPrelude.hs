@@ -121,6 +121,7 @@ module MyPrelude
     zip4NonEmpty,
     toList,
     atMay,
+    headMay,
     lengthNatural,
     maximum1,
     minimum1,
@@ -456,24 +457,47 @@ zip4NonEmpty ~(a :| as) ~(b :| bs) ~(c :| cs) ~(d :| ds) = (a, b, c, d) :| zip4 
 -- Only list-y things should have a length.
 class (Foldable f) => Lengthy f where
   atMay :: Natural -> f a -> Maybe a
-  atMay = atMayDefault (\idx' xs -> xs & toList & (!! idx'))
+  atMay = atMayViaList
   {-# INLINE atMay #-}
 
-atMayDefault :: (Lengthy f) => (Int -> f a -> a) -> Natural -> f a -> Maybe a
-atMayDefault lookupF idx f = do
+headMay :: (Lengthy f) => f a -> Maybe a
+{-# INLINE headMay #-}
+headMay = atMay 0
+
+-- | If the data structure knows its length, we can use this to implement a (fast) safe at.
+atMayLength :: (Lengthy f) => (Int -> f a -> a) -> Natural -> f a -> Maybe a
+{-# INLINE atMayLength #-}
+atMayLength lookupF idx f = do
   let midx = integerToBounded @Int (idx & naturalToInteger)
   if
     | idx >= lengthNatural f -> Nothing
     | Nothing <- midx -> Nothing
     | Just idx' <- midx -> f & lookupF idx' & Just
-{-# INLINE atMayDefault #-}
 
-instance Lengthy []
+-- | Every foldable can create a (slow) safe at, by converting to list.
+atMayViaList :: (Foldable t) => Natural -> t a -> Maybe a
+{-# INLINE atMayViaList #-}
+atMayViaList idx xs = listAtMay idx $ toList xs
+
+-- | A safe list index that does not need to know the length of the list.
+listAtMay :: Natural -> [a] -> Maybe a
+{-# INLINE listAtMay #-}
+listAtMay idx xs = do
+  let midx = integerToBounded @Int (idx & naturalToInteger)
+  midx >>= \i -> f i xs
+  where
+    f 0 (x : _) = Just x
+    f i (_ : xs') = f (i - 1) xs'
+    f _ [] = Nothing
+
+instance Lengthy [] where
+  atMay = listAtMay
 
 instance Lengthy NonEmpty
 
 instance Lengthy Vector where
-  atMay = atMayDefault (\idx' xs -> xs & (Vector.! idx'))
+  atMay :: Natural -> Vector a -> Maybe a
+  atMay = atMayLength (flip (Vector.!))
 
 lengthNatural :: (Lengthy f) => f a -> Natural
 lengthNatural xs =
