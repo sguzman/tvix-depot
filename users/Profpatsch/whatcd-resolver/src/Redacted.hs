@@ -53,30 +53,24 @@ import System.FilePath ((</>))
 import System.FilePath qualified as File
 import System.Process.Typed (proc, readProcessStdout)
 import Tool
-import Transmission (MonadTransmission (getTransmissionDownloads))
+import Transmission (getTransmissionDownloads)
 import UnliftIO (MonadUnliftIO (..), askRunInIO, async, newQSem, withQSem)
 import UnliftIO.Async (Async)
 import UnliftIO.Async qualified as Async
 import UnliftIO.Concurrent (threadDelay)
 import Prelude hiding (length, span)
 
-class MonadRedacted m where
-  getRedactedApiKey :: m ByteString
-
-instance (MonadIO m) => MonadRedacted (AppT m) where
-  getRedactedApiKey = AppT (asks (.redactedApiKey))
+getRedactedApiKey :: App ByteString
+getRedactedApiKey = AppT (asks (.redactedApiKey))
 
 redactedSearch ::
-  ( MonadThrow m,
-    MonadOtel m,
-    MonadRedacted m,
-    HasField "actionArgs" extraArguments [(ByteString, ByteString)],
+  ( HasField "actionArgs" extraArguments [(ByteString, ByteString)],
     HasField "page" dat (Maybe Natural)
   ) =>
   extraArguments ->
   dat ->
   Json.Parse ErrorTree a ->
-  m a
+  App a
 redactedSearch extraArguments dat parser =
   inSpan' "Redacted API Search" $ \span ->
     redactedPagedRequest
@@ -92,15 +86,12 @@ redactedSearch extraArguments dat parser =
       parser
 
 redactedGetArtist ::
-  ( MonadOtel m,
-    MonadThrow m,
-    MonadRedacted m,
-    HasField "artistId" r Int,
+  ( HasField "artistId" r Int,
     HasField "page" r (Maybe Natural)
   ) =>
   r ->
   Json.Parse ErrorTree a ->
-  m a
+  App a
 redactedGetArtist dat parser =
   inSpan' "Redacted Get Artist" $ \span -> do
     redactedPagedRequest
@@ -116,17 +107,14 @@ redactedGetArtist dat parser =
       parser
 
 redactedPagedRequest ::
-  ( MonadThrow m,
-    MonadOtel m,
-    MonadRedacted m,
-    HasField "action" dat ByteString,
+  ( HasField "action" dat ByteString,
     HasField "actionArgs" dat [(ByteString, ByteString)],
     HasField "page" dat (Maybe Natural)
   ) =>
   Otel.Span ->
   dat ->
   Json.Parse ErrorTree a ->
-  m a
+  App a
 redactedPagedRequest span dat parser =
   redactedApiRequestJson
     span
@@ -144,15 +132,11 @@ redactedPagedRequest span dat parser =
     parser
 
 redactedGetTorrentFile ::
-  ( MonadLogger m,
-    MonadThrow m,
-    HasField "torrentId" dat Int,
-    HasField "useFreeleechTokens" dat Bool,
-    MonadOtel m,
-    MonadRedacted m
+  ( HasField "torrentId" dat Int,
+    HasField "useFreeleechTokens" dat Bool
   ) =>
   dat ->
-  m ByteString
+  App ByteString
 redactedGetTorrentFile dat = inSpan' "Redacted Get Torrent File" $ \span -> do
   let actionArgs =
         [ ("id", Just (buildBytes intDecimalB dat.torrentId))
@@ -175,7 +159,7 @@ redactedGetTorrentFile dat = inSpan' "Redacted Get Torrent File" $ \span -> do
 mkRedactedTorrentLink :: Arg "torrentGroupId" Int -> Text
 mkRedactedTorrentLink torrentId = [fmt|https://redacted.sh/torrents.php?id={torrentId.unArg}|]
 
-exampleSearch :: (MonadThrow m, MonadLogger m, MonadPostgres m, MonadOtel m, MonadRedacted m) => Transaction m ()
+exampleSearch :: AppTransaction ()
 exampleSearch = do
   _x1 <-
     redactedSearchAndInsert
@@ -207,15 +191,9 @@ exampleSearch = do
   pure ()
 
 redactedRefreshArtist ::
-  ( MonadLogger m,
-    MonadPostgres m,
-    MonadThrow m,
-    MonadOtel m,
-    MonadRedacted m,
-    HasField "artistId" dat Int
-  ) =>
+  (HasField "artistId" dat Int) =>
   dat ->
-  Transaction m (Label "newTorrents" [Label "torrentId" Int])
+  AppTransaction (Label "newTorrents" [Label "torrentId" Int])
 redactedRefreshArtist dat = do
   redactedPagedSearchAndInsert
     ( Json.key "torrentgroup" $
@@ -237,9 +215,8 @@ redactedRefreshArtist dat = do
 
 -- | Do the search, return a transaction that inserts all results from all pages of the search.
 redactedSearchAndInsert ::
-  (MonadLogger m, MonadPostgres m, MonadThrow m, MonadOtel m, MonadRedacted m) =>
   [(ByteString, ByteString)] ->
-  Transaction m (Label "newTorrents" [Label "torrentId" Int])
+  AppTransaction (Label "newTorrents" [Label "torrentId" Int])
 redactedSearchAndInsert extraArguments =
   redactedPagedSearchAndInsert
     (Json.key "results" $ parseTourGroups (T2 (label @"torrentFieldName" "torrents") (label @"torrentIdName" "torrentId")))
@@ -397,19 +374,14 @@ yieldIfNonEmpty = \case
   IsEmpty -> pure ()
 
 redactedPagedSearchAndInsert ::
-  forall m.
-  ( MonadLogger m,
-    MonadPostgres m,
-    MonadOtel m
-  ) =>
   Json.Parse ErrorTree TourGroups ->
   -- | A redacted request that returns a paged result
   ( forall a.
     Label "page" (Maybe Natural) ->
     Json.Parse ErrorTree a ->
-    m a
+    App a
   ) ->
-  Transaction m (Label "newTorrents" [Label "torrentId" Int])
+  AppTransaction (Label "newTorrents" [Label "torrentId" Int])
 redactedPagedSearchAndInsert innerParser pagedRequest = do
   -- The first search returns the amount of pages, so we use that to query all results piece by piece.
   firstPage <- go Nothing
@@ -417,7 +389,7 @@ redactedPagedSearchAndInsert innerParser pagedRequest = do
   logInfo [fmt|Got the first page, found {remainingPages} more pages|]
   let otherPagesNum = [(2 :: Natural) .. remainingPages]
 
-  Cond.runConduit @(Transaction m) $
+  Cond.runConduit @(Transaction (AppT IO)) $
     ( do
         Cond.yield (singleton firstPage)
         case otherPagesNum of
@@ -455,7 +427,7 @@ redactedPagedSearchAndInsert innerParser pagedRequest = do
             "torrents"
             [T2 "torrentId" Int "fullJsonResult" Json.Value]
         ) ->
-      Transaction m ()
+      AppTransaction ()
     insertTourGroupsAndTorrents opts dat = inSpan' "Insert Tour Groups & Torrents" $ \span -> do
       addAttribute span "search_pages.length" (opts.searchPages, naturalDecimalT)
       addAttribute span "tour_group.length" (dat & lengthNatural, naturalDecimalT)
@@ -471,7 +443,7 @@ redactedPagedSearchAndInsert innerParser pagedRequest = do
             )
     insertTourGroups ::
       NonEmpty TourGroup ->
-      Transaction m [Label "tourGroupIdPg" Int]
+      AppTransaction [Label "tourGroupIdPg" Int]
     insertTourGroups dats = do
       let groupNames =
             dats <&> \dat -> [fmt|{dat.groupId}: {dat.groupName}|]
@@ -514,7 +486,7 @@ redactedPagedSearchAndInsert innerParser pagedRequest = do
           "torrents"
           [T2 "torrentId" Int "fullJsonResult" Json.Value]
       ] ->
-      Transaction m ()
+      AppTransaction ()
     insertTorrents dats = do
       _ <-
         execute
@@ -666,15 +638,10 @@ boundedNatural = lmap naturalToInteger (Field.bounded @i "boundedNatural")
 
 redactedGetTorrentFileAndInsert ::
   ( HasField "torrentId" r Int,
-    HasField "useFreeleechTokens" r Bool,
-    MonadPostgres m,
-    MonadThrow m,
-    MonadLogger m,
-    MonadOtel m,
-    MonadRedacted m
+    HasField "useFreeleechTokens" r Bool
   ) =>
   r ->
-  Transaction m (Label "torrentFile" ByteString)
+  AppTransaction (Label "torrentFile" ByteString)
 redactedGetTorrentFileAndInsert dat = inSpan' "Redacted Get Torrent File and Insert" $ \span -> do
   bytes <- lift $ redactedGetTorrentFile dat
   execute
@@ -686,16 +653,14 @@ redactedGetTorrentFileAndInsert dat = inSpan' "Redacted Get Torrent File and Ins
     ( (Binary bytes :: Binary ByteString),
       dat.torrentId
     )
-    >>= assertOneUpdated span "redactedGetTorrentFileAndInsert"
+    >>= lift . assertOneUpdated span "redactedGetTorrentFileAndInsert"
     >>= \() -> pure (label @"torrentFile" bytes)
 
 getTorrentFileById ::
-  ( MonadPostgres m,
-    HasField "torrentId" r Int,
-    MonadThrow m
+  ( HasField "torrentId" r Int
   ) =>
   r ->
-  Transaction m (Maybe (Label "torrentFile" ByteString))
+  AppTransaction (Maybe (Label "torrentFile" ByteString))
 getTorrentFileById dat = do
   queryWith
     [sql|
@@ -708,12 +673,11 @@ getTorrentFileById dat = do
     >>= ensureSingleRow
 
 updateTransmissionTorrentHashById ::
-  ( MonadPostgres m,
-    HasField "torrentId" r Int,
+  ( HasField "torrentId" r Int,
     HasField "torrentHash" r Text
   ) =>
   r ->
-  Transaction m (Label "numberOfRowsAffected" Natural)
+  AppTransaction (Label "numberOfRowsAffected" Natural)
 updateTransmissionTorrentHashById dat = do
   execute
     [sql|
@@ -726,11 +690,12 @@ updateTransmissionTorrentHashById dat = do
     )
 
 assertOneUpdated ::
-  (HasField "numberOfRowsAffected" r Natural, MonadThrow m, MonadIO m) =>
+  ( HasField "numberOfRowsAffected" r Natural
+  ) =>
   Otel.Span ->
   Text ->
   r ->
-  m ()
+  App ()
 assertOneUpdated span name x = case x.numberOfRowsAffected of
   1 -> pure ()
   n -> appThrow span ([fmt|{name :: Text}: Expected to update exactly one row, but updated {n :: Natural} row(s)|])
@@ -990,13 +955,11 @@ getArtistNameById dat = do
 
 -- | Do a request to the redacted API. If you know what that is, you know how to find the API docs.
 mkRedactedApiRequest ::
-  ( MonadThrow m,
-    HasField "action" p ByteString,
-    HasField "actionArgs" p [(ByteString, Maybe ByteString)],
-    MonadRedacted m
+  ( HasField "action" p ByteString,
+    HasField "actionArgs" p [(ByteString, Maybe ByteString)]
   ) =>
   p ->
-  m Http.Request
+  App Http.Request
 mkRedactedApiRequest dat = do
   authKey <- getRedactedApiKey
   pure $
@@ -1006,12 +969,9 @@ mkRedactedApiRequest dat = do
       & Http.setRequestHeader "Authorization" [authKey]
 
 httpTorrent ::
-  ( MonadIO m,
-    MonadThrow m
-  ) =>
   Otel.Span ->
   Http.Request ->
-  m ByteString
+  App ByteString
 httpTorrent span req =
   Http.httpBS req
     >>= assertM
@@ -1038,22 +998,19 @@ httpTorrent span req =
       )
 
 redactedApiRequestJson ::
-  ( MonadThrow m,
-    HasField "action" p ByteString,
-    HasField "actionArgs" p [(ByteString, Maybe ByteString)],
-    MonadOtel m,
-    MonadRedacted m
+  ( HasField "action" p ByteString,
+    HasField "actionArgs" p [(ByteString, Maybe ByteString)]
   ) =>
   Otel.Span ->
   p ->
   Json.Parse ErrorTree a ->
-  m a
+  App a
 redactedApiRequestJson span dat parser = do
   addAttribute span "redacted.request" (toOtelJsonAttr (T2 (getLabel @"action" dat) (getLabel @"actionArgs" dat)))
   mkRedactedApiRequest dat
     >>= Http.httpJson defaults parser
 
-test :: (MonadThrow m, MonadRedacted m, MonadOtel m) => m ()
+test :: App ()
 test =
   inSpan' "test" $ \span -> do
     redactedApiRequestJson
@@ -1180,15 +1137,10 @@ getTorrentFilePath dat = inSpan' "getTorrentFilePath" $ \span -> do
         pure $ lbl #torrent Nothing
 
 getTorrentCoverArt ::
-  ( MonadPostgres m,
-    HasField "torrentId" dat Int,
-    MonadOtel m,
-    MonadTransmission m,
-    MonadTools m,
-    MonadLogger m
+  ( HasField "torrentId" dat Int
   ) =>
   dat ->
-  Transaction m (Maybe (E2 "coverArtStatic" FilePath "coverArtBytes" (T2 "mimeType" Text "picture" ByteString)))
+  AppTransaction (Maybe (E2 "coverArtStatic" FilePath "coverArtBytes" (T2 "mimeType" Text "picture" ByteString)))
 getTorrentCoverArt dat = inSpan' "getTorrentCoverArt" $ \span -> do
   mTorrent <- getTorrentFile dat
   mTransmissionDownloads <- lift getTransmissionDownloads
@@ -1273,7 +1225,7 @@ findAudioFileIds files = do
       )
 
 -- | Read the output of exiftool for the given file.
-readExiftoolData :: (MonadTools m, MonadOtel m) => FilePath -> m (Either Error Json.Value)
+readExiftoolData :: FilePath -> App (Either Error Json.Value)
 readExiftoolData filePath = inSpan' "run exiftool" $ \span -> do
   exiftool <- getTools <&> (.exiftool)
   let args = ["-json", "-all", "-binary", filePath]

@@ -52,16 +52,11 @@ scientificPercentage =
 -- | Fetch the current status from transmission,
 --  and remove the transmission hash and torrent file from our database iff it does not exist in transmission anymore
 getAndUpdateTransmissionTorrentsStatus ::
-  ( MonadTransmission m,
-    MonadThrow m,
-    MonadLogger m,
-    MonadPostgres m,
-    MonadOtel m,
-    HasField "groupId" info Int,
+  ( HasField "groupId" info Int,
     HasField "torrentId" info Int
   ) =>
   Map (Label "torrentHash" Text) info ->
-  (Transaction m (Label "knownTorrentsStale" Bool, (Map (Label "torrentHash" Text) (Label "percentDone" Percentage))))
+  (AppTransaction (Label "knownTorrentsStale" Bool, (Map (Label "torrentHash" Text) (Label "percentDone" Percentage))))
 getAndUpdateTransmissionTorrentsStatus knownTorrents = inSpan' "getAndUpdateTransmissionTorrentsStatus" $ \span -> do
   let fields = ["hashString", "percentDone"]
   actualTorrents <-
@@ -111,7 +106,7 @@ getAndUpdateTransmissionTorrentsStatus knownTorrents = inSpan' "getAndUpdateTran
         pure (label @"knownTorrentsStale" True, actualTorrents)
 
 getTransmissionTorrentsTable ::
-  (MonadTransmission m, MonadThrow m, MonadLogger m, MonadOtel m) => m Html
+  App Html
 getTransmissionTorrentsTable = do
   let fields =
         [ "hashString",
@@ -215,13 +210,8 @@ data TransmissionResponseStatus
   deriving stock (Show)
 
 doTransmissionRequest' ::
-  ( MonadTransmission m,
-    MonadThrow m,
-    MonadLogger m,
-    MonadOtel m
-  ) =>
   (TransmissionRequest, Json.Parse Error output) ->
-  m output
+  App output
 doTransmissionRequest' req = inSpan' "Transmission Request" $ \span -> do
   resp <-
     doTransmissionRequest
@@ -238,18 +228,14 @@ doTransmissionRequest' req = inSpan' "Transmission Request" $ \span -> do
 --
 -- Spec: https://github.com/transmission/transmission/blob/main/docs/rpc-spec.md
 doTransmissionRequest ::
-  ( MonadTransmission m,
-    HasField "host" t1 Text,
+  ( HasField "host" t1 Text,
     HasField "port" t1 Int,
-    HasField "usePlainHttp" t1 Bool,
-    MonadThrow m,
-    MonadLogger m,
-    MonadOtel m
+    HasField "usePlainHttp" t1 Bool
   ) =>
   Otel.Span ->
   t1 ->
   (TransmissionRequest, Json.Parse Error output) ->
-  m (TransmissionResponse output)
+  App (TransmissionResponse output)
 doTransmissionRequest span dat (req, parser) = do
   sessionId <- getCurrentTransmissionSessionId
   let textArg t = (Enc.text t, Otel.toAttribute @Text t)
@@ -326,14 +312,13 @@ doTransmissionRequest span dat (req, parser) = do
             appThrow span (AppExceptionTree err)
     _ -> appThrow span $ AppExceptionPretty [[fmt|Non-200 response:|], pretty resp]
 
-class MonadTransmission m where
-  getCurrentTransmissionSessionId :: m (Maybe ByteString)
-  updateTransmissionSessionId :: ByteString -> m ()
-  getTransmissionDownloads :: m (Maybe (T2 "downloadDirectory" FilePath "staticFileEndpoint" Text))
+getCurrentTransmissionSessionId :: AppT IO (Maybe ByteString)
+getCurrentTransmissionSessionId = AppT (asks (.transmissionSessionId)) >>= readIORef
 
-instance (MonadIO m) => MonadTransmission (AppT m) where
-  getCurrentTransmissionSessionId = AppT (asks (.transmissionSessionId)) >>= readIORef
-  updateTransmissionSessionId t = do
-    var <- AppT $ asks (.transmissionSessionId)
-    writeIORef var (Just t)
-  getTransmissionDownloads = AppT (asks (.transmissionDownloads))
+updateTransmissionSessionId :: (MonadIO m) => ByteString -> AppT m ()
+updateTransmissionSessionId t = do
+  var <- AppT $ asks (.transmissionSessionId)
+  writeIORef var (Just t)
+
+getTransmissionDownloads :: AppT IO (Maybe (T2 "downloadDirectory" FilePath "staticFileEndpoint" Text))
+getTransmissionDownloads = AppT (asks (.transmissionDownloads))

@@ -55,6 +55,10 @@ data Context = Context
 newtype AppT m a = AppT {unAppT :: ReaderT Context m a}
   deriving newtype (Functor, Applicative, Monad, MonadIO, MonadUnliftIO, MonadThrow)
 
+type App a = AppT IO a
+
+type AppTransaction a = Transaction (AppT IO) a
+
 data AppException
   = AppExceptionTree ErrorTree
   | AppExceptionPretty [Pretty.Err]
@@ -79,11 +83,8 @@ data Tools = Tools
   { exiftool :: Tool
   }
 
-class (Monad m) => MonadTools m where
-  getTools :: m Tools
-
-instance (Monad m) => MonadTools (AppT m) where
-  getTools = AppT $ asks (.tools)
+getTools :: (Monad m) => AppT m Tools
+getTools = AppT $ asks (.tools)
 
 class (MonadUnliftIO m, Otel.MonadTracer m) => MonadOtel m
 

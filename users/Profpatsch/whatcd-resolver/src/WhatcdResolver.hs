@@ -506,7 +506,7 @@ mainHtml' dat = do
             /> -->
             |]
 
-parseMultipartOrThrow :: (MonadLogger m, MonadIO m, MonadThrow m) => Otel.Span -> Wai.Request -> Multipart.MultipartParseT m a -> m a
+parseMultipartOrThrow :: (MonadIO m, MonadThrow m, MonadLogger m) => Otel.Span -> Wai.Request -> Multipart.MultipartParseT m a -> m a
 parseMultipartOrThrow span req parser =
   Multipart.parseMultipartOrThrow
     (appThrow span . AppExceptionTree)
@@ -532,7 +532,7 @@ redirectOrFallback target responseFn req = do
     Just _ -> responseFn Http.ok200 ("Hx-Redirect", target)
     Nothing -> responseFn Http.seeOther303 ("Location", target)
 
-htmlPageChrome :: OurHtmlIntegrities m -> Text -> HtmlHead
+htmlPageChrome :: OurHtmlIntegrities -> Text -> HtmlHead
 htmlPageChrome integrities title =
   HtmlHead
     { title,
@@ -557,12 +557,12 @@ htmlPageChrome integrities title =
     |]
     }
 
-data OurHtmlIntegrities m = OurHtmlIntegrities
+data OurHtmlIntegrities = OurHtmlIntegrities
   { html :: Html,
-    handlers :: [(Text, HandlerResponse m)]
+    handlers :: [(Text, HandlerResponse)]
   }
 
-prefetchHtmlIntegrities :: (MonadOtel m, MonadThrow m) => m (OurHtmlIntegrities m)
+prefetchHtmlIntegrities :: App OurHtmlIntegrities
 prefetchHtmlIntegrities = do
   let resources =
         [ HtmlIntegrity
@@ -601,15 +601,10 @@ prefetchHtmlIntegrities = do
 
 artistPage ::
   ( HasField "artistRedactedId" dat Int,
-    HasField "uniqueRunId" dat Text,
-    MonadPostgres m,
-    MonadOtel m,
-    MonadLogger m,
-    MonadThrow m,
-    MonadTransmission m
+    HasField "uniqueRunId" dat Text
   ) =>
   dat ->
-  m Html
+  App Html
 artistPage dat = runTransaction $ do
   (fresh, settings) <-
     concurrentlyTraced
@@ -654,7 +649,7 @@ artistPage dat = runTransaction $ do
           }
       )
 
-type Handlers m = Map Text (HandlerResponse m)
+type Handlers m = Map Text HandlerResponse
 
 data QueryArgsDat a = QueryArgsDat
   { queryArgs :: a,
@@ -666,19 +661,19 @@ data HtmlHead = HtmlHead
     headContent :: Html
   }
 
-data HandlerResponse m where
+data HandlerResponse where
   -- | render html
-  Html :: (Otel.Span -> m Html) -> HandlerResponse m
+  Html :: (Otel.Span -> App Html) -> HandlerResponse
   -- | either render html or redirect to another page
-  HtmlOrRedirect :: (Otel.Span -> m (E2 "respond" Html "redirectTo" ByteString)) -> HandlerResponse m
+  HtmlOrRedirect :: (Otel.Span -> App (E2 "respond" Html "redirectTo" ByteString)) -> HandlerResponse
   -- | render html after parsing some query arguments
-  HtmlWithQueryArgs :: Parse Query a -> (QueryArgsDat a -> Otel.Span -> m Html) -> HandlerResponse m
+  HtmlWithQueryArgs :: Parse Query a -> (QueryArgsDat a -> Otel.Span -> App Html) -> HandlerResponse
   -- | Redirect (HTTP 302) to the given path or show 404 with error message
   HtmlWithQueryArgsRedirect ::
     Parse Query a ->
     ( QueryArgsDat a ->
       Otel.Span ->
-      m
+      App
         ( E3
             "err"
             Error
@@ -688,27 +683,26 @@ data HandlerResponse m where
             (T2 "contentType" Text "bytes" ByteString)
         )
     ) ->
-    HandlerResponse m
+    HandlerResponse
   -- | render html or reload the page via the Referer header if no htmx
-  HtmlOrReferer :: (Otel.Span -> m Html) -> HandlerResponse m
+  HtmlOrReferer :: (Otel.Span -> App Html) -> HandlerResponse
   -- | render html and stream the head before even doing any work in the handler
-  HtmlStream :: Parse Query a -> (QueryArgsDat a -> Otel.Span -> (m HtmlHead, m Html)) -> HandlerResponse m
+  HtmlStream :: Parse Query a -> (QueryArgsDat a -> Otel.Span -> (App HtmlHead, App Html)) -> HandlerResponse
   -- | parse the request as POST submission, then redirect to the given endpoint
   PostAndRedirect ::
-    m (MultipartParseT m dat) ->
-    (Otel.Span -> dat -> m (Label "redirectTo" ByteString)) ->
-    HandlerResponse m
+    forall dat.
+    App (MultipartParseT (AppT IO) dat) ->
+    (Otel.Span -> dat -> App (Label "redirectTo" ByteString)) ->
+    HandlerResponse
   -- | render a plain wai response
-  Plain :: m Wai.Response -> HandlerResponse m
+  Plain :: App Wai.Response -> HandlerResponse
 
 runHandlers ::
-  forall m.
-  (MonadOtel m, MonadLogger m, MonadThrow m) =>
-  (HandlerResponse m) ->
-  (Map Text (HandlerResponse m)) ->
+  HandlerResponse ->
+  (Map Text HandlerResponse) ->
   Wai.Request ->
   (Wai.Response -> IO ResponseReceived) ->
-  m ResponseReceived
+  App ResponseReceived
 runHandlers defaultHandler handlers req respond = withRunInIO $ \runInIO -> do
   let path = req & Wai.pathInfo & Text.intercalate "/"
   let inRouteSpan =
@@ -732,7 +726,7 @@ runHandlers defaultHandler handlers req respond = withRunInIO $ \runInIO -> do
   let htmlResp res = Wai.responseLBS Http.ok200 ([("Content-Type", "text/html")]) . Html.renderHtml $ res.html
   let html = html' htmlResp
   let htmlOrReferer = html' $ \res -> htmxOrReferer req (htmlResp res)
-  let htmlOrRedirect :: (Otel.Span -> m (E2 "respond" Html "redirectTo" ByteString)) -> m ResponseReceived
+  let htmlOrRedirect :: (Otel.Span -> App (E2 "respond" Html "redirectTo" ByteString)) -> App ResponseReceived
       htmlOrRedirect = html' $ \res -> case res.html of
         E21 h -> htmlResp (label @"html" h.respond)
         E22 r ->
@@ -742,7 +736,7 @@ runHandlers defaultHandler handlers req respond = withRunInIO $ \runInIO -> do
             req
   let redirectOr404 ::
         ( Otel.Span ->
-          m
+          App
             ( E3
                 "err"
                 Error
@@ -752,7 +746,7 @@ runHandlers defaultHandler handlers req respond = withRunInIO $ \runInIO -> do
                 (T2 "contentType" Text "bytes" ByteString)
             )
         ) ->
-        m ResponseReceived
+        App ResponseReceived
 
       redirectOr404 = html' $ \res ->
         res.html
@@ -774,9 +768,9 @@ runHandlers defaultHandler handlers req respond = withRunInIO $ \runInIO -> do
             )
 
   let postAndRedirect ::
-        MultipartParseT m dat ->
-        (Otel.Span -> dat -> m (Label "redirectTo" ByteString)) ->
-        m ResponseReceived
+        MultipartParseT (AppT IO) dat ->
+        (Otel.Span -> dat -> App (Label "redirectTo" ByteString)) ->
+        App ResponseReceived
       postAndRedirect parser act = inRouteSpan $ \span -> do
         if (req & Wai.requestMethod) == "POST"
           then do
@@ -812,7 +806,7 @@ runHandlers defaultHandler handlers req respond = withRunInIO $ \runInIO -> do
         Right dat -> redirectOr404 (act dat)
         Left act' -> html act'
 
-  let htmlStream :: Parse Query a -> (QueryArgsDat a -> Otel.Span -> (m HtmlHead, m Html)) -> m ResponseReceived
+  let htmlStream :: Parse Query a -> (QueryArgsDat a -> Otel.Span -> (App HtmlHead, App Html)) -> App ResponseReceived
       htmlStream parser act = inRouteSpan $ \span -> do
         case htmlWithQueryArgs' parser of
           Left act' -> html act'
@@ -917,15 +911,9 @@ bestTorrentsDataDefault =
     }
 
 getBestTorrentsData ::
-  ( MonadTransmission m,
-    MonadThrow m,
-    MonadLogger m,
-    MonadPostgres m,
-    MonadOtel m
-  ) =>
   BestTorrentsData ->
   Maybe (E2 "onlyTheseTorrents" [Label "torrentId" Int] "artistRedactedId" Int) ->
-  Transaction m [TorrentData (Label "percentDone" Percentage)]
+  AppTransaction [TorrentData (Label "percentDone" Percentage)]
 getBestTorrentsData opts filters = inSpan' "get torrents table data" $ \span -> do
   let onlyArtist = label @"artistRedactedId" <$> (filters >>= getE22 @"artistRedactedId")
   onlyArtist & doIfJust (\a -> addAttribute span "artist-filter.redacted-id" (a.artistRedactedId, intDecimalT))
@@ -1089,7 +1077,7 @@ mkArtistLink :: (HasField "artistId" r Int) => r -> Text
 mkArtistLink a = [fmt|/artist?redacted_id={a.artistId}|]
 
 getTransmissionTorrentsTable ::
-  (MonadTransmission m, MonadThrow m, MonadLogger m, MonadOtel m) => m Html
+  App Html
 getTransmissionTorrentsTable = do
   let fields =
         [ "hashString",
@@ -1116,20 +1104,17 @@ unzip3PGArray :: [(a1, a2, a3)] -> (PGArray a1, PGArray a2, PGArray a3)
 unzip3PGArray xs = xs & unzip3 & \(a, b, c) -> (PGArray a, PGArray b, PGArray c)
 
 assertOneUpdated ::
-  (HasField "numberOfRowsAffected" r Natural, MonadThrow m, MonadIO m) =>
+  (HasField "numberOfRowsAffected" r Natural) =>
   Otel.Span ->
   Text ->
   r ->
-  m ()
+  App ()
 assertOneUpdated span name x = case x.numberOfRowsAffected of
   1 -> pure ()
   n -> appThrow span ([fmt|{name :: Text}: Expected to update exactly one row, but updated {n :: Natural} row(s)|])
 
 migrate ::
-  ( MonadPostgres m,
-    MonadOtel m
-  ) =>
-  Transaction m (Label "numberOfRowsAffected" Natural)
+  AppTransaction (Label "numberOfRowsAffected" Natural)
 migrate = inSpan "Database Migration" $ do
   execute
     [sql|
@@ -1451,7 +1436,7 @@ settingsMultipartParser old = do
     pure $ (on <|> off) & fromMaybe old.useFreeleechTokens
   pure $ Settings {..}
 
-getSettings :: (MonadPostgres m, MonadOtel m) => Transaction m Settings
+getSettings :: AppTransaction Settings
 getSettings = inSpan' "Get Settings" $ \span -> do
   res <-
     foldRowsWithMonoid
@@ -1473,9 +1458,8 @@ getSettings = inSpan' "Get Settings" $ \span -> do
   pure res
 
 writeSettings ::
-  (MonadPostgres m, MonadOtel m) =>
   [T2 "key" Text "val" Json.Value] ->
-  Transaction m (Label "numberOfRowsAffected" Natural)
+  AppTransaction (Label "numberOfRowsAffected" Natural)
 writeSettings settings = inSpan' "Write Settings" $ \span -> do
   addAttribute
     span
@@ -1502,7 +1486,7 @@ conduitToHtmx ::
   -- | initial inner html
   Html ->
   ConduitT () Html m () ->
-  m (m Html, HandlerResponse m, Async.Async ())
+  m (m Html, HandlerResponse, Async.Async ())
 conduitToHtmx opts init' conduit = do
   let htmlPolling inner =
         [hsx|
@@ -1534,7 +1518,7 @@ conduitToHtmx opts init' conduit = do
 testCounter ::
   (HasField "endpoint" opts Text, MonadUnliftIO m) =>
   opts ->
-  m (m Html, HandlerResponse m, Async ())
+  m (m Html, HandlerResponse, Async ())
 testCounter opts = conduitToHtmx opts [hsx|<p>0</p>|] counterConduit
 
 counterConduit :: (MonadIO m) => ConduitT i Html m ()
@@ -1564,7 +1548,7 @@ data HtmlIntegrity = HtmlIntegrity
   }
 
 -- | Fetch a resource, calculate its integrity hash, and return a html @<link>@ snippet and a handler to return the resource.
-prefetchResourceIntegrity :: forall m. (MonadOtel m, MonadThrow m) => HtmlIntegrity -> m (Html, (Arg "giveSourceMap" Bool) -> HandlerResponse m)
+prefetchResourceIntegrity :: HtmlIntegrity -> App (Html, (Arg "giveSourceMap" Bool) -> HandlerResponse)
 prefetchResourceIntegrity dat = inSpan' [fmt|prefetching resource {dat.integrityName}|] $ \span -> do
   let x =
         dat.integrityUrl
