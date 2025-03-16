@@ -1,6 +1,7 @@
 {
 	# Global options block
 	auto_https off
+	debug
 }
 
 :9092 {
@@ -12,6 +13,15 @@
 		}
 	}
 
+	handle_path /static/* {
+		root * {env.WHATCD_RESOLVER_SOURCE_DIRECTORY}/static
+		file_server {
+			browse off
+		}
+	}
+
+
 	# Reverse proxy from localhost:9092 to localhost:9093
 	reverse_proxy * localhost:9093
 }
+
