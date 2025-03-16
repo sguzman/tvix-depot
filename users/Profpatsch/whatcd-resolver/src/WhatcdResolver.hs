@@ -338,37 +338,47 @@ htmlUi = do
                              fileId <- singleQueryArgument "file-id" (Field.utf8 >>> Field.decimalNatural)
                              pure $ t2 #torrentId torrentId #fileId fileId
                          )
-                         ( \dat _span -> do
-                             let transmissionTorrentEndpoint :: Text
-                                 transmissionTorrentEndpoint = "/files"
-
-                             mFilePath <- getTorrentFilePath dat.queryArgs
-                             case mFilePath.torrent of
+                         ( \dat _span -> runTransaction $ do
+                             lift getTransmissionDownloads >>= \case
                                Nothing -> do
-                                 pure $ e21 #err "Torrent file not found"
-                               Just filePath -> do
-                                 let redirectPath = transmissionTorrentEndpoint <> "/" <> (filePath & stringToText)
-                                 pure $ e22 #redirectTo (textToBytesUtf8 redirectPath)
+                                 pure $ e31 #err "Transmission download disabled"
+                               Just transmission -> do
+                                 mFilePath <- getTorrentFilePath dat.queryArgs
+                                 case mFilePath.torrent of
+                                   Nothing -> do
+                                     pure $ e31 #err "Torrent file not found"
+                                   Just filePath -> do
+                                     let redirectPath = transmission.staticFileEndpoint <> "/" <> (filePath & stringToText)
+                                     pure $ e32 #redirectTo (textToBytesUtf8 redirectPath)
                          )
                      ),
                      ( "serve/torrent/cover",
                        HtmlWithQueryArgsRedirect
-                         ( do
-                             torrentId <- singleQueryArgument "torrent-id" parseRedactedId
-                             fileId <- singleQueryArgument "file-id" (Field.utf8 >>> Field.decimalNatural)
-                             pure $ t2 #torrentId torrentId #fileId fileId
+                         ( lbl #torrentId <$> singleQueryArgument "torrent-id" parseRedactedId
                          )
-                         ( \dat _span -> do
-                             let transmissionTorrentEndpoint :: Text
-                                 transmissionTorrentEndpoint = "/files"
-
-                             mFilePath <- getTorrentFilePath dat.queryArgs
-                             case mFilePath.coverArt of
+                         ( \dat _span -> runTransaction $ do
+                             lift getTransmissionDownloads >>= \case
                                Nothing -> do
-                                 pure $ e21 #err "Torrent cover not found"
-                               Just filePath -> do
-                                 let redirectPath = transmissionTorrentEndpoint <> "/" <> (filePath & stringToText)
-                                 pure $ e22 #redirectTo (textToBytesUtf8 redirectPath)
+                                 pure $ e31 #err "Transmission download disabled"
+                               Just transmission -> do
+                                 mFilePath <- getTorrentCoverArt dat.queryArgs
+                                 case mFilePath of
+                                   Nothing -> do
+                                     pure $ e31 #err "Torrent cover not found"
+                                   Just ca -> do
+                                     ca
+                                       & caseE2
+                                         ( t2
+                                             #coverArtStatic
+                                             ( \filePath -> do
+                                                 let redirectPath = transmission.staticFileEndpoint <> "/" <> (filePath & stringToText)
+                                                 pure $ e32 #redirectTo (textToBytesUtf8 redirectPath)
+                                             )
+                                             #coverArtBytes
+                                             ( \c -> do
+                                                 pure $ e33 #direct (t2 #contentType c.mimeType #bytes c.picture)
+                                             )
+                                         )
                          )
                      ),
                      ( "autorefresh",
@@ -664,7 +674,21 @@ data HandlerResponse m where
   -- | render html after parsing some query arguments
   HtmlWithQueryArgs :: Parse Query a -> (QueryArgsDat a -> Otel.Span -> m Html) -> HandlerResponse m
   -- | Redirect (HTTP 302) to the given path or show 404 with error message
-  HtmlWithQueryArgsRedirect :: Parse Query a -> (QueryArgsDat a -> Otel.Span -> m (E2 "err" Error "redirectTo" ByteString)) -> HandlerResponse m
+  HtmlWithQueryArgsRedirect ::
+    Parse Query a ->
+    ( QueryArgsDat a ->
+      Otel.Span ->
+      m
+        ( E3
+            "err"
+            Error
+            "redirectTo"
+            ByteString
+            "direct"
+            (T2 "contentType" Text "bytes" ByteString)
+        )
+    ) ->
+    HandlerResponse m
   -- | render html or reload the page via the Referer header if no htmx
   HtmlOrReferer :: (Otel.Span -> m Html) -> HandlerResponse m
   -- | render html and stream the head before even doing any work in the handler
@@ -716,14 +740,39 @@ runHandlers defaultHandler handlers req respond = withRunInIO $ \runInIO -> do
             r.redirectTo
             (\status header -> Wai.responseLBS status [header] "")
             req
-  let redirectOr404 :: (Otel.Span -> m (E2 "err" Error "redirectTo" ByteString)) -> m ResponseReceived
-      redirectOr404 = html' $ \res -> case res.html of
-        E21 h ->
-          Wai.responseLBS
-            Http.notFound404
-            [("Content-Type", "text/plain")]
-            (h.err & prettyError & textToBytesUtf8 & toLazyBytes)
-        E22 r -> Wai.responseLBS Http.seeOther303 [("Location", r.redirectTo)] ""
+  let redirectOr404 ::
+        ( Otel.Span ->
+          m
+            ( E3
+                "err"
+                Error
+                "redirectTo"
+                ByteString
+                "direct"
+                (T2 "contentType" Text "bytes" ByteString)
+            )
+        ) ->
+        m ResponseReceived
+
+      redirectOr404 = html' $ \res ->
+        res.html
+          & caseE3
+            ( t3
+                #err
+                ( \err -> do
+                    Wai.responseLBS Http.notFound404 [("Content-Type", "text/plain")] (err & prettyError & textToBytesUtf8 & toLazyBytes)
+                )
+                #redirectTo
+                (\r -> Wai.responseLBS Http.seeOther303 [("Location", r)] "")
+                #direct
+                ( \direct -> do
+                    Wai.responseLBS
+                      Http.ok200
+                      [("Content-Type", direct.contentType & textToBytesUtf8)]
+                      (toLazyBytes direct.bytes)
+                )
+            )
+
   let postAndRedirect ::
         MultipartParseT m dat ->
         (Otel.Span -> dat -> m (Label "redirectTo" ByteString)) ->
@@ -1216,12 +1265,19 @@ migrate = inSpan "Database Migration" $ do
 
 runAppWith :: AppT IO a -> IO (Either TmpPg.StartError a)
 runAppWith appT = withTracer $ \tracer -> withDb $ \db -> do
-  tool <- readTools (label @"toolsEnvVar" "WHATCD_RESOLVER_TOOLS") (readTool "pg_format")
+  tool <-
+    readTools
+      (label @"toolsEnvVar" "WHATCD_RESOLVER_TOOLS")
+      ( do
+          pgFormat <- readTool "pg_format"
+          exiftool <- readTool "exiftool"
+          pure $ t2 #pgFormat pgFormat #exiftool exiftool
+      )
   prettyPrintDatabaseQueries <-
     Env.lookupEnv "WHATCD_RESOLVER_PRETTY_PRINT_DATABASE_QUERIES" >>= \case
       Nothing -> pure DontPrettyPrintDatabaseQueries
       Just _ -> do
-        pgFormat <- initPgFormatPool (label @"pgFormat" tool)
+        pgFormat <- initPgFormatPool (label @"pgFormat" tool.pgFormat)
         pure $ PrettyPrintDatabaseQueries pgFormat
   let pgConfig =
         T2
@@ -1259,7 +1315,20 @@ runAppWith appT = withTracer $ \tracer -> withDb $ \db -> do
         appT
   runReaderT
     newAppT.unAppT
-    Context {..}
+    Context
+      { tools = Tools {exiftool = tool.exiftool},
+        transmissionDownloads =
+          transmissionDownloadDirectory
+            <&> ( \dir ->
+                    t2
+                      #downloadDirectory
+                      dir
+                      #staticFileEndpoint
+                      "/files"
+                )
+            & hush,
+        ..
+      }
     `catch` ( \case
                 AppExceptionPretty p -> throwM $ EscapedException (p & Pretty.prettyErrs)
                 AppExceptionTree t -> throwM $ EscapedException (t & prettyErrorTree & textToString)

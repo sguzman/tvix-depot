@@ -48,8 +48,13 @@ import Postgres.MonadPostgres
 import Pretty
 import RevList (RevList)
 import RevList qualified
+import RunCommand (prettyArgsForBash)
 import System.FilePath ((</>))
-import UnliftIO (MonadUnliftIO, askRunInIO, async, newQSem, withQSem)
+import System.FilePath qualified as File
+import System.Process.Typed (proc, readProcessStdout)
+import Tool
+import Transmission (MonadTransmission (getTransmissionDownloads))
+import UnliftIO (MonadUnliftIO (..), askRunInIO, async, newQSem, withQSem)
 import UnliftIO.Async (Async)
 import UnliftIO.Async qualified as Async
 import UnliftIO.Concurrent (threadDelay)
@@ -419,6 +424,7 @@ redactedPagedSearchAndInsert innerParser pagedRequest = do
           IsNonEmpty o -> runConcurrentlyBunched' (lbl #batchSize 5) (go . Just <$> o)
           IsEmpty -> pure ()
     )
+      -- .| Cond.takeC 3
       .| chunkBetween (t2 #low 5 #high 10)
       .| Cond.mapMC
         ( \block ->
@@ -426,7 +432,7 @@ redactedPagedSearchAndInsert innerParser pagedRequest = do
               & concatMap (.response.tourGroups)
               & \case
                 IsNonEmpty tgs -> do
-                  tgs & insertTourGroupsAndTorrents
+                  tgs & insertTourGroupsAndTorrents (lbl #searchPages $ block & lengthNatural)
                   pure $ tgs & concatMap (\tg -> tg.torrents <&> getLabel @"torrentId")
                 IsEmpty -> pure []
         )
@@ -441,6 +447,7 @@ redactedPagedSearchAndInsert innerParser pagedRequest = do
           ( parseRedactedReplyStatus $ innerParser
           )
     insertTourGroupsAndTorrents ::
+      (Label "searchPages" Natural) ->
       NonEmpty
         ( T2
             "tourGroup"
@@ -449,7 +456,8 @@ redactedPagedSearchAndInsert innerParser pagedRequest = do
             [T2 "torrentId" Int "fullJsonResult" Json.Value]
         ) ->
       Transaction m ()
-    insertTourGroupsAndTorrents dat = inSpan' "Insert Tour Groups & Torrents" $ \span -> do
+    insertTourGroupsAndTorrents opts dat = inSpan' "Insert Tour Groups & Torrents" $ \span -> do
+      addAttribute span "search_pages.length" (opts.searchPages, naturalDecimalT)
       addAttribute span "tour_group.length" (dat & lengthNatural, naturalDecimalT)
       let tourGroups = dat <&> (.tourGroup)
       let torrents = dat <&> (.torrents)
@@ -1146,27 +1154,15 @@ bencodeTorrentParser =
     pure TorrentFile {..}
 
 getTorrentFilePath ::
-  ( MonadPostgres m,
-    HasField "torrentId" dat Int,
+  ( HasField "torrentId" dat Int,
     HasField "fileId" dat Natural,
-    MonadOtel m
+    MonadOtel m,
+    MonadPostgres m
   ) =>
   dat ->
-  m (T2 "torrent" (Maybe FilePath) "coverArt" (Maybe FilePath))
+  Transaction m (Label "torrent" (Maybe FilePath))
 getTorrentFilePath dat = inSpan' "getTorrentFilePath" $ \span -> do
-  mTorrent <-
-    runTransaction $
-      queryFirstRowWithMaybe
-        [fmt|
-          SELECT torrent_file FROM redacted.torrents
-          WHERE torrent_file IS NOT NULL
-          AND torrent_id = ?::int
-        |]
-        ( Only $ (dat.torrentId :: Int)
-        )
-        ( Dec.parse @(Postgres.Binary ByteString)
-            (lmap (Postgres.fromBinary) parseBencode >>> bencodeTorrentParser)
-        )
+  mTorrent <- getTorrentFile dat
   if
     | Just torrent <- mTorrent -> do
         addAttribute span "torrent.found" True
@@ -1178,7 +1174,36 @@ getTorrentFilePath dat = inSpan' "getTorrentFilePath" $ \span -> do
                           </> (f.path <&> textToString & foldl' (</>) "")
                     )
         addAttribute span "torrent.file" (toOtelJsonAttr (mfile <&> stringToText))
-        let mcoverArt =
+        pure $ lbl #torrent mfile
+    | otherwise -> do
+        addAttribute span "torrent.found" False
+        pure $ lbl #torrent Nothing
+
+getTorrentCoverArt ::
+  ( MonadPostgres m,
+    HasField "torrentId" dat Int,
+    MonadOtel m,
+    MonadTransmission m,
+    MonadTools m,
+    MonadLogger m
+  ) =>
+  dat ->
+  Transaction m (Maybe (E2 "coverArtStatic" FilePath "coverArtBytes" (T2 "mimeType" Text "picture" ByteString)))
+getTorrentCoverArt dat = inSpan' "getTorrentCoverArt" $ \span -> do
+  mTorrent <- getTorrentFile dat
+  mTransmissionDownloads <- lift getTransmissionDownloads
+  if
+    | Nothing <- mTransmissionDownloads -> do
+        addAttribute span "transmission.downloads.enabled" False
+        pure $ Nothing
+    | Just transmission <- mTransmissionDownloads,
+      Just torrent <- mTorrent -> do
+        addAttribute span "torrent.found" True
+        addAttribute span "torrent.name" torrent.info.name
+        let mkTorrentPath path =
+              (torrent.info.name & textToString)
+                </> (path <&> textToString & foldl' (</>) "")
+        let mCoverArt =
               torrent.info.files
                 -- search for cover only on toplevel
                 & mapMaybe
@@ -1187,15 +1212,100 @@ getTorrentFilePath dat = inSpan' "getTorrentFilePath" $ \span -> do
                       _ -> Nothing
                   )
                 & findCoverArtInDirectory
-                <&> ( \f ->
-                        (torrent.info.name & textToString)
-                          </> textToString f
-                    )
-        addAttribute span "torrent.cover" (toOtelJsonAttr (mcoverArt <&> stringToText))
-        pure $ t2 #torrent mfile #coverArt mcoverArt
+                <&> (mkTorrentPath . (: []))
+        -- if there’s no cover image file, try to extract the cover from the exif data of the first audio file
+        case mCoverArt of
+          Just coverArt -> do
+            addAttribute span "torrent.cover-type" ("directory-file" :: Text)
+            addAttribute span "torrent.cover" (coverArt & stringToText)
+            pure $ Just $ e21 #coverArtStatic coverArt
+          Nothing -> do
+            addAttribute span "torrent.cover-type" ("exif-metadata" :: Text)
+            let mfile = torrent.info.files & findAudioFileIds & headMay <&> snd
+            case mfile of
+              Nothing -> do
+                addAttribute span "torrent.cover" (toOtelJsonAttr (Nothing :: Maybe Text))
+                pure $ Nothing
+              Just file -> do
+                -- we read the file directly from the transmission downloads dir
+                -- instead of going through the static file server, to speed up exiftool.
+                lift (readExiftoolData (transmission.downloadDirectory </> mkTorrentPath file.path))
+                  >>= \case
+                    Left e -> do
+                      recordError span e
+                      pure $ Nothing
+                    Right exiftoolData -> do
+                      exiftoolData
+                        & runParse
+                          "Cannot parse exiftool cover"
+                          ( Json.parseJsonValue
+                              ( Json.nth 0 $ Json.asErrorTree $ do
+                                  mimeType <- Json.keyMay "PictureMIMEType" Json.asText
+                                  picture <- Json.keyMay "Picture" $ Json.asBase64 (lbl #prefix $ Just "base64:")
+                                  pure $ t2A #mimeType mimeType #picture picture
+                              )
+                          )
+                        & \case
+                          Left e -> do
+                            recordErrorTree span e
+                            pure $ Nothing
+                          Right (Just coverArt) -> do
+                            addAttribute span "exiftool.coverArt.mime-type" coverArt.mimeType
+                            pure $ Just $ e22 #coverArtBytes coverArt
+                          Right Nothing -> do
+                            addAttribute span "exiftool.coverArt.found" False
+                            pure $ Nothing
     | otherwise -> do
         addAttribute span "torrent.found" False
-        pure $ t2 #torrent Nothing #coverArt Nothing
+        pure $ Nothing
+
+findAudioFileIds :: [File] -> [(Natural, File)]
+findAudioFileIds files = do
+  let extensionList :: [Text] = [".flac", ".mp3", ".opus", ".ogg", ".m4a", ".aac", ".wma", ".wav", ".aiff", ".ape", ".alac", ".mka", ".tta", ".wv", ".pcm", ".dsd", ".dff", ".dsf", ".mpc", ".mpa", ".mp2", ".mp1", ".m4b", ".m4p"]
+  files
+    & zip [0 ..]
+    & mapMaybe
+      ( \(idx, f) -> do
+          last' <- textToString <$> lastMay f.path
+          let ext = Text.toLower $ stringToText $ File.takeExtension last'
+          guard $ ext `elem` extensionList
+          pure (idx, f)
+      )
+
+-- | Read the output of exiftool for the given file.
+readExiftoolData :: (MonadTools m, MonadOtel m) => FilePath -> m (Either Error Json.Value)
+readExiftoolData filePath = inSpan' "run exiftool" $ \span -> do
+  exiftool <- getTools <&> (.exiftool)
+  let args = ["-json", "-all", "-binary", filePath]
+  addAttribute span "exiftool.cmd" $
+    exiftool.toolPath : args & map stringToText & prettyArgsForBash
+  withRunInIO $ \_runInIO -> do
+    readProcessStdout (proc exiftool.toolPath args)
+      & ifIOError "Cannot run exiftool"
+      <&> ( \ei ->
+              ei >>= \(_ex, stdout) ->
+                Json.eitherDecode' stdout
+                  & first (\e -> [fmt|Cannot decode exiftool stdout as json: {e}|])
+          )
+
+getTorrentFile ::
+  ( MonadPostgres m,
+    HasField "torrentId" dat Int
+  ) =>
+  dat ->
+  (Transaction m (Maybe TorrentFile))
+getTorrentFile dat = do
+  queryFirstRowWithMaybe
+    [fmt|
+          SELECT torrent_file FROM redacted.torrents
+          WHERE torrent_file IS NOT NULL
+          AND torrent_id = ?::int
+        |]
+    ( Only $ (dat.torrentId :: Int)
+    )
+    ( Dec.parse @(Postgres.Binary ByteString)
+        (lmap (Postgres.fromBinary) parseBencode >>> bencodeTorrentParser)
+    )
 
 -- | Try to find something that looks like cover art in the given list of file names.
 findCoverArtInDirectory :: [Text] -> Maybe Text

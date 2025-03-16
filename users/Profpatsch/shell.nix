@@ -84,6 +84,10 @@ pkgs.mkShell {
       name = "pg_format";
       path = "${pkgs.pgformatter}/bin/pg_format";
     }
+    {
+      name = "exiftool";
+      path = "${pkgs.exiftool}/bin/exiftool";
+    }
   ];
   WHATCD_RESOLVER_TRANSMISSION_DOWNLOAD_DIRECTORY = "/home/philip/tmp/a/seeding";
 

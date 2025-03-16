@@ -329,9 +329,11 @@ doTransmissionRequest span dat (req, parser) = do
 class MonadTransmission m where
   getCurrentTransmissionSessionId :: m (Maybe ByteString)
   updateTransmissionSessionId :: ByteString -> m ()
+  getTransmissionDownloads :: m (Maybe (T2 "downloadDirectory" FilePath "staticFileEndpoint" Text))
 
 instance (MonadIO m) => MonadTransmission (AppT m) where
   getCurrentTransmissionSessionId = AppT (asks (.transmissionSessionId)) >>= readIORef
   updateTransmissionSessionId t = do
     var <- AppT $ asks (.transmissionSessionId)
     writeIORef var (Just t)
+  getTransmissionDownloads = AppT (asks (.transmissionDownloads))

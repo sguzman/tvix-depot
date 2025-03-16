@@ -122,6 +122,7 @@ module MyPrelude
     toList,
     atMay,
     headMay,
+    lastMay,
     lengthNatural,
     maximum1,
     minimum1,
@@ -456,9 +457,26 @@ zip4NonEmpty ~(a :| as) ~(b :| bs) ~(c :| cs) ~(d :| ds) = (a, b, c, d) :| zip4 
 -- | We don’t want to use Foldable’s `length`, because it is too polymorphic and can lead to bugs.
 -- Only list-y things should have a length.
 class (Foldable f) => Lengthy f where
+  -- | Get the length of the data structure.
+  --
+  -- ATTN: will only work for finite data structures under @maxBound :: Int@!!
+  lengthNatural :: f a -> Natural
+  lengthNatural xs =
+    xs
+      & Foldable.length
+      -- length can never be negative or something went really, really wrong
+      & fromIntegral @Int @Natural
+  {-# INLINE lengthNatural #-}
+
+  -- | Get the element at the given index, if it exists (O(1) for vectors, O(n) for lists).
   atMay :: Natural -> f a -> Maybe a
   atMay = atMayViaList
   {-# INLINE atMay #-}
+
+  -- | Get the last element, if it exists (O(1) for vectors, O(n) for lists).
+  lastMay :: f a -> Maybe a
+  lastMay = lastMayViaList
+  {-# INLINE lastMay #-}
 
 headMay :: (Lengthy f) => f a -> Maybe a
 {-# INLINE headMay #-}
@@ -490,21 +508,28 @@ listAtMay idx xs = do
     f i (_ : xs') = f (i - 1) xs'
     f _ [] = Nothing
 
-instance Lengthy [] where
-  atMay = listAtMay
+-- | Get the last element via (slow) traversal.
+lastMayViaList :: (Foldable t) => t a -> Maybe a
+{-# INLINE lastMayViaList #-}
+lastMayViaList xs = xs & toList & nonEmpty <&> NonEmpty.last
+
+-- | Get the last element via (fast) length lookup.
+lastMayLength :: (Lengthy f) => f a -> Maybe a
+{-# INLINE lastMayLength #-}
+lastMayLength xs = atMay (lengthNatural xs - 1) xs
+
+instance Lengthy []
 
 instance Lengthy NonEmpty
 
 instance Lengthy Vector where
-  atMay :: Natural -> Vector a -> Maybe a
   atMay = atMayLength (flip (Vector.!))
-
-lengthNatural :: (Lengthy f) => f a -> Natural
-lengthNatural xs =
-  xs
-    & Foldable.length
-    -- length can never be negative or something went really, really wrong
-    & fromIntegral @Int @Natural
+  lastMay = lastMayLength
+  lengthNatural xs =
+    xs
+      & Vector.length
+      -- length can never be negative or something went really, really wrong
+      & fromIntegral @Int @Natural
 
 -- | @O(n)@. Get the maximum element from a non-empty structure (strict).
 maximum1 :: (Foldable1 f, Ord a) => f a -> a

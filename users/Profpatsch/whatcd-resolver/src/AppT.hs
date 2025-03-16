@@ -8,6 +8,7 @@ import Builder
 import Control.Monad.Logger qualified as Logger
 import Control.Monad.Logger.CallStack
 import Control.Monad.Reader
+import Data.Aeson qualified as Json
 import Data.Error.Tree
 import Data.HashMap.Strict (HashMap)
 import Data.HashMap.Strict qualified as HashMap
@@ -32,6 +33,7 @@ import OpenTelemetry.Trace.Monad qualified as Otel
 import Postgres.MonadPostgres
 import Pretty qualified
 import System.IO qualified as IO
+import Tool (Tool)
 import UnliftIO
 import Prelude hiding (span)
 
@@ -45,7 +47,9 @@ data Context = Context
     pgConnPool :: (Pool Postgres.Connection),
     tracer :: Otel.Tracer,
     transmissionSessionId :: IORef (Maybe ByteString),
-    redactedApiKey :: ByteString
+    redactedApiKey :: ByteString,
+    tools :: Tools,
+    transmissionDownloads :: Maybe (T2 "downloadDirectory" FilePath "staticFileEndpoint" Text)
   }
 
 newtype AppT m a = AppT {unAppT :: ReaderT Context m a}
@@ -71,6 +75,16 @@ instance (MonadIO m) => MonadLogger (AppT m) where
 instance (Monad m) => Otel.MonadTracer (AppT m) where
   getTracer = AppT $ asks (.tracer)
 
+data Tools = Tools
+  { exiftool :: Tool
+  }
+
+class (Monad m) => MonadTools m where
+  getTools :: m Tools
+
+instance (Monad m) => MonadTools (AppT m) where
+  getTools = AppT $ asks (.tools)
+
 class (MonadUnliftIO m, Otel.MonadTracer m) => MonadOtel m
 
 instance (MonadUnliftIO m) => MonadOtel (AppT m)
@@ -82,6 +96,49 @@ inSpan name = Otel.inSpan name Otel.defaultSpanArguments
 
 inSpan' :: (MonadOtel m) => Text -> (Otel.Span -> m a) -> m a
 inSpan' name = Otel.inSpan' name Otel.defaultSpanArguments
+
+-- | Record an exception in the current span, and set the span status to error
+recordError :: (MonadOtel m, MonadLogger m) => Otel.Span -> Error -> m ()
+recordError span err = do
+  logError $ prettyError err
+  Otel.addEvent span $
+    Otel.NewEvent
+      { newEventName = "exception",
+        newEventAttributes =
+          HashMap.fromList
+            [ ("exception.message", Otel.toAttribute $ prettyError err)
+            -- ("exception.stacktrace", A.toAttribute $ T.unlines $ map T.pack cs)
+            ],
+        newEventTimestamp = Nothing
+      }
+  Otel.setStatus
+    span
+    -- dunno what the difference is between setting exception.message and this string,
+    -- but if we leave it empty here `otel.status_description` is not set.
+    (Otel.Error "")
+
+-- | Record an exception in the current span, and set the span status to error
+recordErrorTree :: (MonadOtel m, MonadLogger m) => Otel.Span -> ErrorTree -> m ()
+recordErrorTree span e@(ErrorTree errTree) = do
+  logError $ prettyErrorTree e
+  Otel.addEvent span $
+    Otel.NewEvent
+      { newEventName = "exception",
+        newEventAttributes =
+          HashMap.fromList
+            [ ( "exception.message",
+                toOtelJsonAttr $
+                  Enc.encoding (Json.toEncoding (errTree <&> prettyError))
+              )
+              -- ("exception.stacktrace", A.toAttribute $ T.unlines $ map T.pack cs)
+            ],
+        newEventTimestamp = Nothing
+      }
+  Otel.setStatus
+    span
+    -- dunno what the difference is between setting exception.message and this string,
+    -- but if we leave it empty here `otel.status_description` is not set.
+    (Otel.Error "")
 
 -- | Add the attribute to the span, prefixing it with the `_` namespace (to easier distinguish our application’s tags from standard tags)
 addAttribute :: (MonadIO m, Otel.ToAttribute a) => Otel.Span -> Text -> a -> m ()

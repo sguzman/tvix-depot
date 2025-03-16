@@ -11,6 +11,7 @@ import Data.Aeson.BetterErrors qualified as Json
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson.Types qualified
+import Data.ByteString qualified as ByteString
 import Data.ByteString.Base64 qualified as Base64
 import Data.Error.Tree
 import Data.Map.Strict qualified as Map
@@ -26,6 +27,8 @@ import Json.Enc (Enc)
 import Json.Enc qualified as Enc
 import Label
 import MyPrelude
+import Parse (Parse)
+import Parse qualified
 
 -- | Use a "Data.Aeson.BetterErrors" parser to implement 'FromJSON'’s 'parseJSON' method.
 --
@@ -52,6 +55,13 @@ toParseJSONErrorTree ::
   Value ->
   Data.Aeson.Types.Parser a
 toParseJSONErrorTree = Json.toAesonParser prettyErrorTree
+
+-- | Run the json parser on the given value.
+parseJsonValue :: Json.ParseT ErrorTree Identity a -> Parse Value a
+parseJsonValue inner = Parse.mkParseNoContext $ \(ctx, val) ->
+  case Json.parseValue inner val of
+    Left err -> Left $ err & parseErrorTree [fmt|Cannot parse json value, at {Parse.showContext ctx}|]
+    Right a -> Right a
 
 -- | Convert a 'Json.ParseError' to a corresponding 'ErrorTree'
 --
@@ -207,6 +217,22 @@ asUtcTime = Field.toJsonParser (Field.jsonString >>> Field.utcTime)
 -- The time zone of the second kind of timestamp is taken into account, but normalized to UTC (it’s not preserved what the original time zone was)
 asUtcTimeLenient :: (Monad m) => Json.ParseT Error m UTCTime
 asUtcTimeLenient = Field.toJsonParser (Field.jsonString >>> Field.utcTimeLenient)
+
+-- | Parse a json string as a base64-encoded string. If prefix is provided, the base64 string must start with the prefix.
+asBase64 :: (Monad m) => Label "prefix" (Maybe Text) -> Json.ParseT Error m ByteString
+asBase64 opts = do
+  val <- Json.asText <&> textToBytesUtf8
+  case opts.prefix of
+    Nothing -> case Base64.decode val of
+      Left err -> Json.throwCustomError $ [fmt|Invalid base64: {err}|]
+      Right x -> pure x
+    Just prefix -> do
+      let prefix' = prefix & textToBytesUtf8
+      case ByteString.stripPrefix prefix' val of
+        Nothing -> Json.throwCustomError $ [fmt|Invalid base64: did not start with the prefix "{prefix}"|]
+        Just x -> case Base64.decode x of
+          Left err -> Json.throwCustomError $ [fmt|Invalid base64: {err}|]
+          Right x' -> pure x'
 
 -- | Parse a key from the object, à la 'Json.key', return a labelled value.
 --

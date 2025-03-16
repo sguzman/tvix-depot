@@ -108,6 +108,7 @@ library
         monad-logger,
         mtl,
         network-uri,
+        typed-process,
         random,
         resourcet,
         resource-pool,
