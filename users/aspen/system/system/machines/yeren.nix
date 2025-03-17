@@ -33,13 +33,13 @@
       };
     };
 
-    # TODO(aspen): remove after https://github.com/NixOS/nixpkgs/pull/378830/
-    kernelPackages = pkgs.linuxKernel.packages.linux_6_11;
-
     kernelModules = [ "kvm-intel" ];
     blacklistedKernelModules = [ "psmouse" ];
     extraModulePackages = [
-      config.boot.kernelPackages.digimend
+      # TODO(aspen): digimend is no longer maintained
+      # https://github.com/NixOS/nixpkgs/issues/363873
+      # https://spbnick.github.io/2024/11/03/Letting-go-of-DIGImend.html
+      # config.boot.kernelPackages.digimend
     ];
     kernelParams = [
       "i915.preliminary_hw_support=1"

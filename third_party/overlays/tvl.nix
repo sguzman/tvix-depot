@@ -90,8 +90,8 @@ depot.nix.readTree.drvTargets {
             src = self.fetchFromGitHub {
               owner = "zevlg";
               repo = "telega.el";
-              rev = "431c8d8c6388b8e77548d68da70a1eb44f562a98";
-              sha256 = "0q6ljzlfzkf59rd86qd47yilny17k9gq4plv20lisk4i3213fzdh";
+              rev = "ff06f58364375c96477561f265e3dbf55a8ad231";
+              sha256 = "0bircjqj2zm67zspsy2r76zygvkxq6y65f3bchlhhhj1rr19kalh";
             };
           });
 
@@ -104,6 +104,18 @@ depot.nix.readTree.drvTargets {
         assert requiredTdlib == self.tdlib.version; pinned; # ping tazjin if this fails
     })
   );
+
+  # Backpin tdlib to match telega (which doesn't support the latest version of
+  # tdlib yet), reverting https://github.com/NixOS/nixpkgs/pull/388066
+  tdlib = super.tdlib.overrideAttrs (_: {
+    version = "1.8.45";
+    src = self.fetchFromGitHub {
+      owner = "tdlib";
+      repo = "td";
+      rev = "521aed8e4";
+      sha256 = "08pqqir0m0wkk2c5lpijb9gslv0wk7msvf0s6v9aczzwj18pq3jm";
+    };
+  });
 
   # dottime support for notmuch
   notmuch = super.notmuch.overrideAttrs (old: {
@@ -136,33 +148,6 @@ depot.nix.readTree.drvTargets {
     ];
   });
 
-  # https://gcc.gnu.org/gcc-14/porting_to.html#warnings-as-errors
-  thttpd = super.thttpd.overrideAttrs (oldAttrs: {
-    NIX_CFLAGS_COMPILE = oldAttrs.NIX_CFLAGS_COMPILE or [ ] ++ [
-      "-Wno-error=implicit-int"
-      "-Wno-error=implicit-function-declaration"
-    ];
-  });
-
-  # https://github.com/NixOS/nixpkgs/pull/329415/files
-  grpc-health-check = super.rustPlatform.buildRustPackage {
-    pname = "grpc-health-check";
-    version = "unstable-2022-08-19";
-
-    src = super.fetchFromGitHub {
-      owner = "paypizza";
-      repo = "grpc-health-check";
-      rev = "f61bb5e10beadc5ed53144cc540d66e19fc510bd";
-      hash = "sha256-nKut9c1HHIacdRcmvlXe0GrtkgCWN6sxJ4ImO0CIDdo=";
-    };
-
-    cargoHash = "sha256-lz+815iE+oXBQ3PfqBO0QBpZY6x1SNR7OU7BjkRszzI=";
-
-    nativeBuildInputs = [ super.protobuf ];
-    # tests fail
-    doCheck = false;
-  };
-
   # Dependency isn't supported by Python 3.12
   html5validator = super.html5validator.override {
     python3 = self.python311;
@@ -192,7 +177,7 @@ depot.nix.readTree.drvTargets {
     pname = "harmonia";
     version = "1.0.2";
     doCheck = false;
-    cargoHash = "sha256-gW/OljEngDQddIovtgwghu7uHLFVZHvWIijPgbOOkDc=";
+    cargoHash = "sha256:0p31w7gimhgib8fiskx55jnx8l3w7jpjjxm23qdmzpi772y3xkvk";
     meta.mainProgram = "harmonia";
 
     src = self.fetchFromGitHub {
