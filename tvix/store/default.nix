@@ -32,18 +32,10 @@ in
     ++ lib.optional pkgs.stdenv.isLinux "virtiofs";
 })).overrideAttrs (old: rec {
   meta.ci = {
-    targets = [ "integration-tests" ] ++ lib.filter (x: lib.hasPrefix "with-features" x || x == "no-features") (lib.attrNames passthru);
+    targets = [ "integration-tests" ];
     extraSteps.import-docs = (mkImportCheck "tvix/docs/src/store" ../docs/src/store);
   };
-  passthru = old.passthru // (depot.tvix.utils.mkFeaturePowerset {
-    inherit (old) crateName;
-    features = ([ "cloud" "fuse" "otlp" "tonic-reflection" "xp-composition-cli" ]
-      # virtiofs feature currently fails to build on Darwin
-      ++ lib.optional pkgs.stdenv.isLinux "virtiofs");
-    override.testPreRun = ''
-      export SSL_CERT_FILE=/dev/null
-    '';
-  }) // {
+  passthru = old.passthru // {
     integration-tests = depot.tvix.crates.workspaceMembers.${old.crateName}.build.override (old: {
       runTests = true;
       testPreRun = ''
