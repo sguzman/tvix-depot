@@ -44,7 +44,6 @@ digraph tvl {
     sterni [href="https://sterni.lv/"];
     tazjin [href="https://tazj.in/"];
     wpcarro [href="https://wpcarro.dev/"];
-    raitobezarius [href="https://ryan.lahfa.xyz/"];
     vova [href="https://github.com/vkryachko"];
     yuuko;
   }
@@ -132,7 +131,6 @@ digraph tvl {
     kn -> flokli;
     sterni -> Profpatsch;
     yuuko -> ncl;
-    raitobezarius -> flokli;
   }
 
   // secondary edges (how are they connected otherwise?)
@@ -142,7 +140,6 @@ digraph tvl {
     // ircv3
     eta -> ircv3;
     firefly -> ircv3;
-    raitobezarius -> ircv3;
 
     // µccc
     leah2 -> muccc;
@@ -161,7 +158,6 @@ digraph tvl {
     aspen -> nix;
     edef -> nix;
     ezemtsov -> nix;
-    raitobezarius -> nix;
   }
 
   // baby
