@@ -108,6 +108,31 @@ reachable [via XMPP][hackint-xmpp] at [`#tvl@irc.hackint.org`][tvl-xmpp] (sic!).
 
 Hackint also provide a [web chat][tvl-webchat].
 
+# Related Work
+
+Given that depot is an _experiment_ in maintaining a community monorepo
+(i.e. independently of a company),
+we're also interested in similar efforts (suggestions welcome).
+Below are some we know of.
+
+First of all, there are some forks of depot or monorepos that are heavily based
+on depot:
+
+* [snix](https://git.snix.dev/snix/snix)
+* [ghuntley's personal monorepo](https://github.com/ghuntley/ghuntley)
+
+Other Nix based monorepo with independent origins:
+
+* [vuizvui](https://github.com/openlab-aux/vuizvui), a community monorepo mostly tracking
+  NixOS configurations by members of [OpenLab Augsburg](https://www.openlab-augsburg.de).
+
+Then there are the usual (project specific) suspects:
+[LLVM](https://github.com/llvm/llvm-project),
+[OpenBSD](https://cvsweb.openbsd.org/cgi-bin/cvsweb/src/),
+[9front](http://git.9front.org/plan9front/plan9front/HEAD/info.html),
+[plan9port](https://github.com/9fans/plan9port)),
+etc.
+
 [monorepo]: https://en.wikipedia.org/wiki/Monorepo
 [tvl]: https://tvl.fyi
 [Nix]: https://nixos.org/nix
