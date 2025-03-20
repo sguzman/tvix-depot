@@ -390,9 +390,6 @@ in
       enable = true;
       channels = {
         "#tvl" = { };
-        "#tvix-dev" = {
-          only_display = "tvix,nix-compat,third_party,third-party,3p";
-        };
       };
 
       # See //fun/clbot for details.
