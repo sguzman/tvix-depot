@@ -59,12 +59,6 @@
       extraGroups = [ "git" "wheel" ];
       openssh.authorizedKeys.keys = depot.users.sterni.keys.all;
     };
-
-    users.flokli = {
-      isNormalUser = true;
-      extraGroups = [ "git" "wheel" ];
-      openssh.authorizedKeys.keys = depot.users.flokli.keys.all;
-    };
   };
 
   programs.fish.enable = true;
