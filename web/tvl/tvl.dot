@@ -93,6 +93,7 @@ digraph tvl {
     lassulus -> nix;
     etu -> nix;
     vova -> nix;
+    kn -> nix;
 
     // via tvix
     j4m3s -> tvix;
