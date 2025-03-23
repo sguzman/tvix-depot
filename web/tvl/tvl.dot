@@ -24,7 +24,6 @@ digraph tvl {
     etu [href="https://elis.nu/"];
     ezemtsov [href="https://github.com/ezemtsov"];
     firefly [href="http://firefly.nu/"];
-    flokli [href="https://flokli.de/"];
     fzakaria [href="https://fzakaria.com/"];
     ghuntley [href="https://ghuntley.com/"];
     aspen [href="http://gws.fyi"];
@@ -89,7 +88,6 @@ digraph tvl {
     adisbladis -> nix;
     jusrin -> nix;
     ghuntley -> nix;
-    flokli -> nix;
     andi -> nix;
     Profpatsch -> nix;
     lassulus -> nix;
@@ -128,7 +126,6 @@ digraph tvl {
     implr -> lukegb;
     afra -> unspecific;
     nikky -> afra;
-    kn -> flokli;
     sterni -> Profpatsch;
     yuuko -> ncl;
   }
