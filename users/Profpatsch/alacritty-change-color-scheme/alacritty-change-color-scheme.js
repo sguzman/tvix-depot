@@ -963,32 +963,31 @@ function exportVarlinkInterface() {
         const message = JSON.parse(buf.subarray(0, idx).toString('utf-8'));
         switch (message.method) {
           case 'org.varlink.service.GetInfo':
-            socket.write(
-              JSON.stringify({
-                parameters: {
-                  vendor: 'Profpatsch',
-                  product: 'Alacritty Color Scheme',
-                  version: '0.1',
-                  url: 'none',
-                  interfaces: ['de.profpatsch.alacritty.ColorScheme'],
-                },
-              }) + '\0',
-            );
+            /** @param {net.Socket} socket
+             * @param {{[key: string]: unknown}} message
+             */
+            function writeVarlinkSocket(socket, message) {
+              socket.write(JSON.stringify({ parameters: message }) + '\0');
+            }
+
+            writeVarlinkSocket(socket, {
+              vendor: 'Profpatsch',
+              product: 'Alacritty Color Scheme',
+              version: '0.1',
+              url: 'none',
+              interfaces: ['de.profpatsch.alacritty.ColorScheme'],
+            });
             break;
           case 'org.varlink.service.GetInterfaceDescription':
             switch (message.parameters?.['interface']) {
               case 'de.profpatsch.alacritty.ColorScheme':
-                socket.write(
-                  JSON.stringify({
-                    parameters: {
-                      description: `
+                writeVarlinkSocket(socket, {
+                  description: `
                         interface de.profpatsch.alacritty.ColorScheme
 
                         method SetColorScheme(colorScheme: string) -> ()
                       `,
-                    },
-                  }) + '\0',
-                );
+                });
               default:
                 console.warn(`Unknown interface ${message.parameters?.['interface']}`);
             }
