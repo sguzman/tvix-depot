@@ -86,3 +86,4 @@ copyAsTemplate opts = do
   targetExists <- Dir.doesFileExist finalPath
   assertMsg (not targetExists) $ [fmt|Target file already exists: {finalPath}|]
   Dir.copyFile canon finalPath
+  putStrLn finalPath
