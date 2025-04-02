@@ -766,7 +766,7 @@ const execFileP = promisify(execFile);
 /* @type {number[]}
 */
 const brightnessMappingInternal = [0, 2, 4, 6, 9, 14, 20, 35, 50, 84, 120, 147, 200, 255];
-const brightnessMappingExternal = [0, 0, 0, 0, 12, 24, 36, 48, 60, 72, 84, 100, 100, 100];
+const brightnessMappingExternal = [0, 0, 0, 0, 0, 0, 12, 24, 36, 48, 60, 72, 84, 100];
 const maxBrightnessVal = brightnessMappingInternal.length - 1;
 async function getInitialInternalMonitorBrightness() {
   const { stdout } = await execFileP(`blight`, [`get`, 'brightness'], {});
