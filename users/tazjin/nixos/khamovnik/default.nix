@@ -1,4 +1,4 @@
-# Yandex work laptop
+# Yandex work laptop.
 #
 # Some of the configuration for this machine is not public.
 { depot, lib, pkgs, ... }:
@@ -44,8 +44,8 @@ in
 
   # from hardware-configuration.nix
   boot = {
-    initrd.luks.devices."luks-9c3cd590-a648-450d-ae42-ed3859d4c717".device =
-      "/dev/disk/by-uuid/9c3cd590-a648-450d-ae42-ed3859d4c717";
+    initrd.luks.devices.crypted.device =
+      "/dev/disk/by-uuid/838f4e40-94d2-461d-83fc-b4452689064e";
 
     initrd.availableKernelModules = [
       "xhci_pci"
@@ -54,7 +54,6 @@ in
       "nvme"
       "usb_storage"
       "sd_mod"
-      "rtsx_pci_sdmmc"
     ];
     kernelModules = [ "kvm-intel" ];
 
@@ -63,18 +62,19 @@ in
 
   fileSystems = {
     "/" = {
-      device = "/dev/disk/by-uuid/1f783029-c4f9-4192-b893-84f4f0c2a493";
-      fsType = "ext4";
+      device = "/dev/disk/by-uuid/e0a8485a-90d8-495d-81f0-c33b0e3e406a";
+      fsType = "xfs";
     };
 
     "/boot" = {
-      device = "/dev/disk/by-uuid/DD01-2B3E";
+      device = "/dev/disk/by-uuid/C651-CF48";
       fsType = "vfat";
     };
   };
 
   swapDevices = [{
-    device = "/dev/disk/by-uuid/9b9049c5-5975-441d-9ac6-2f9150775fd6";
+    device = "/dev/disk/by-partuuid/c70f4ff2-978a-4b5d-9523-d1dff40c0588";
+    randomEncryption.enable = true;
   }];
 
   tvl.cache.enable = true;
@@ -96,15 +96,6 @@ in
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
-
-  # Setup keyfile
-  boot.initrd.secrets = {
-    "/crypto_keyfile.bin" = null;
-  };
-
-  # Enable swap on luks
-  boot.initrd.luks.devices."luks-e9a4b4dc-ade2-45bf-8ed0-0ed5c4c392c9".device = "/dev/disk/by-uuid/e9a4b4dc-ade2-45bf-8ed0-0ed5c4c392c9";
-  boot.initrd.luks.devices."luks-e9a4b4dc-ade2-45bf-8ed0-0ed5c4c392c9".keyFile = "/crypto_keyfile.bin";
 
   # Select internationalisation properties.
   i18n.defaultLocale = "en_US.UTF-8";
@@ -130,16 +121,6 @@ in
     pulse.enable = true;
   };
 
-  # Try to work around Intel CPU throttling bugs
-  services.throttled.enable = true;
-
-  # Try to get suspend to work more reliably
-  services.logind = {
-    lidSwitch = "suspend";
-    lidSwitchDocked = "suspend";
-    lidSwitchExternalPower = "suspend";
-  };
-
   virtualisation.docker.enable = true;
 
   hardware.bluetooth.enable = true;
@@ -150,6 +131,7 @@ in
     linuxPackages.perf
     hotspot
     protobuf
+    btop
   ];
 
   programs.adb.enable = true;
