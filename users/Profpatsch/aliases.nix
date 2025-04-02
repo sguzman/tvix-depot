@@ -1,10 +1,21 @@
 { depot, pkgs, lib, ... }:
 
 let
-  bins = depot.nix.getBins pkgs.findutils [ "find" ];
+  bins = depot.nix.getBins pkgs.findutils [ "find" ]
+    // depot.nix.getBins pkgs.which [ "which" ]
+    // depot.nix.getBins pkgs.glib [ "gsettings" ];
 
 in
-depot.nix.readTree.drvTargets {
+depot.nix.readTree.drvTargets rec {
+
+  vim-for-cmd = depot.nix.writeExecline "vim-for-cmd" { readNArgs = 1; } [
+    "backtick"
+    "-iE"
+    "path"
+    [ bins.which "$1" ]
+    "vim"
+    "$path"
+  ];
 
   findia = depot.nix.writeExecline "findia"
     {
@@ -85,4 +96,19 @@ depot.nix.readTree.drvTargets {
     "play-sample"
     "bell-window-system"
   ];
+
+  prefer-dark = prefer-theme "prefer-dark";
+  prefer-light = prefer-theme "prefer-light";
+
+  # turn this command into a writeExecline call:
+  prefer-theme = theme: depot.nix.writeExecline "prefer-theme" { } [
+    "env"
+    "GSETTINGS_SCHEMA_DIR=${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/gsettings-desktop-schemas-${pkgs.gsettings-desktop-schemas.version}/glib-2.0/schemas/"
+    bins.gsettings
+    "set"
+    "org.gnome.desktop.interface"
+    "color-scheme"
+    theme
+  ];
+
 }
