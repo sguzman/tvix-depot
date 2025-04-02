@@ -99,7 +99,7 @@ let
             order by
                 has_synced_lyrics desc, t.id
             )
-            UNION
+            UNION ALL
             select * from (select
                 synced_lyrics,
                 has_synced_lyrics,
