@@ -90,6 +90,7 @@ pkgs.mkShell {
     }
   ];
   WHATCD_RESOLVER_TRANSMISSION_DOWNLOAD_DIRECTORY = "/home/philip/tmp/a/seeding";
+  WHATCD_RESOLVER_SOURCE_DIRECTORY = toString ./whatcd-resolver;
 
   # DECLIB_MASTODON_ACCESS_TOKEN read from `pass` in .envrc.
 

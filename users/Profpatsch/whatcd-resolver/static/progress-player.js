@@ -27,27 +27,44 @@ class ProgressPlayer extends HTMLElement {
           display: grid;
           grid-template-columns: auto 1fr auto;
           grid-template-rows: auto auto auto;
+          grid-template-areas:
+            "cover-art cover-art cover-art"
+            "info info info"
+            "toggle progress time-display";
           border: 1px solid #ddd;
           border-radius: 8px;
           width: 100%;
-          max-width: 400px;
           overflow: hidden;
           background: white;
           font-family: Arial, sans-serif;
           box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
         }
+        @media (max-height: 500px) {
+          :host {
+            grid-template-columns: auto 1fr auto;
+            grid-template-rows: auto auto auto;
+            grid-template-areas:
+              "toggle progress time-display"
+              "info info info"
+              "cover-art cover-art cover-art";
+          }
+        }
         .cover-art {
           width: 100%;
-          grid-row: 1 / 1;
-          grid-column: 1 / 4;
+          grid-area: cover-art;
           aspect-ratio: 1 / 1;
-          object-fit: cover;
+          max-height: 400px;
+          object-fit: contain;
           background: #f0f0f0; /* Nice grey background */
-          transition: opacity 0.5s ease-in-out;
+        }
+        @media (max-height: 200px) {
+          .cover-art {
+            overflow: hidden;
+            aspect-ratio: auto;
+          }
         }
         .info {
-          grid-row: 2 / 2;
-          grid-column: 1 / 4;
+          grid-area: info;
           text-align: right;
           padding: 8px 12px;
           color: #333;
@@ -58,8 +75,7 @@ class ProgressPlayer extends HTMLElement {
           font-size: 16px;
         }
         button {
-          grid-row: 3 / 3;
-          grid-column: 1 / 1;
+          grid-area: toggle;
           background: none;
           border: none;
           padding: 5px 8px;
@@ -71,13 +87,11 @@ class ProgressPlayer extends HTMLElement {
           opacity: 0.7;
         }
         input[type='range'] {
-          grid-row: 3 / 3;
-          grid-column: 2 / 2;
+          grid-area: progress;
           margin: 0;
         }
         .time-display {
-          grid-row: 3 / 3;
-          grid-column: 3 / 3;
+          grid-area: time-display;
           padding: 0 10px;
           align-self: center;
           font-size: 14px;

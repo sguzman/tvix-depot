@@ -69,6 +69,7 @@ import System.FilePath ((</>))
 import Text.Blaze.Html (Html)
 import Text.Blaze.Html.Renderer.Utf8 qualified as Html
 import Text.Blaze.Html5 qualified as Html
+import Text.Blaze.Internal qualified as HtmlI
 import Tool (readTool, readTools)
 import Transmission
 import UnliftIO hiding (Handler)
@@ -477,8 +478,14 @@ data MainHtml = MainHtml
 mainHtml' :: MainHtml -> Html
 mainHtml' dat = do
   [hsx|
-            {dat.counterHtml}
+            <!-- {dat.counterHtml} -->
             {settingButtons dat}
+            {progressPlayer}
+            <style>
+              progress-player {
+                max-width: 400px;
+              }
+            </style>
 
             <form action="redacted-search">
               <label for="redacted-search-input">Redacted Search</label>
@@ -493,6 +500,7 @@ mainHtml' dat = do
             <div>
               {dat.mainContent}
             </div>
+
             <!-- refresh the page if the uniqueRunId is different -->
             <!-- <input
                 hidden
@@ -505,6 +513,16 @@ mainHtml' dat = do
                 hx-swap="none"
             /> -->
             |]
+  where
+    progressPlayer =
+      ( HtmlI.customParent "progress-player"
+          Html.! Html.customAttribute "src" "/serve/torrent?torrent-id=4854922&file-id=0"
+          Html.! Html.customAttribute "coverart" "/serve/torrent/cover?torrent-id=4854922"
+          Html.! Html.customAttribute "artist" "Kendrick Lamar"
+          Html.! Html.customAttribute "title" "Not Like Us"
+          $ mempty
+      )
+        <> [hsx|<script src="/static/progress-player.js"></script>|]
 
 parseMultipartOrThrow :: (MonadIO m, MonadThrow m, MonadLogger m) => Otel.Span -> Wai.Request -> Multipart.MultipartParseT m a -> m a
 parseMultipartOrThrow span req parser =
@@ -580,6 +598,15 @@ prefetchHtmlIntegrities = do
               integrityHash = "sha384-L6OqL9pRWyyFU3+/bjdSri+iIphTN/bvYyM37tICVyOJkWZLpP2vGn6VUEXgzg6h",
               localPath = "resources/htmx.js",
               provideSourceMap = False,
+              isTag = e22 #script (),
+              ignoreUpstreamContentType = False
+            },
+          HtmlIntegrity
+            { integrityName = "howler.js",
+              integrityUrl = "https://unpkg.com/howler@2.2.4",
+              integrityHash = "sha384-zh7VMq7y7iAkd4M6bmTa47ENw1qFIjBlwRMNxITqgclnztSAK/ANjxkhRtSoIxFG",
+              localPath = "resources/howler.js",
+              provideSourceMap = True,
               isTag = e22 #script (),
               ignoreUpstreamContentType = False
             }

@@ -91,6 +91,7 @@ library
         async,
         bencode,
         blaze-html,
+        blaze-markup,
         bytestring,
         case-insensitive,
         conduit,

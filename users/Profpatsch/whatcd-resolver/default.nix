@@ -54,24 +54,30 @@ let
   bins = depot.nix.getBins whatcd-resolver [ "whatcd-resolver" ];
 
 in
+{
+  whatcd-resolver = depot.nix.writeExecline "whatcd-resolver-wrapped" { } [
+    "importas"
+    "-i"
+    "PATH"
+    "PATH"
+    "export"
+    "PATH"
+    # TODO: figure out how to automatically migrate to a new postgres version with tmp_postgres (dump?)
+    "${pkgs.postgresql_14}/bin:$${PATH}"
+    "export"
+    "WHATCD_RESOLVER_TOOLS"
+    (pkgs.linkFarm "whatcd-resolver-tools" [
+      {
+        name = "pg_format";
+        path = "${pkgs.pgformatter}/bin/pg_format";
+      }
+      {
+        name = "exiftool";
+        path = "${pkgs.exiftool}/bin/exiftool";
+      }
+    ])
+    bins.whatcd-resolver
+  ];
 
-depot.nix.writeExecline "whatcd-resolver-wrapped" { } [
-  "importas"
-  "-i"
-  "PATH"
-  "PATH"
-  "export"
-  "PATH"
-  # TODO: figure out how to automatically migrate to a new postgres version with tmp_postgres (dump?)
-  "${pkgs.postgresql_14}/bin:$${PATH}"
-  "export"
-  "WHATCD_RESOLVER_TOOLS"
-  (pkgs.linkFarm "whatcd-resolver-tools" [
-    {
-      name = "pg_format";
-      path = "${pkgs.pgformatter}/bin/pg_format";
-    }
-  ])
-  bins.whatcd-resolver
-]
-
+  static-directory = ./static;
+}
