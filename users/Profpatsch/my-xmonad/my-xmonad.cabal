@@ -54,9 +54,10 @@ common common-options
 executable xmonad
     import: common-options
 
-    main-is: Xmonad.hs
+    main-is: xmonad.hs
 
     build-depends:
         base >=4.15 && <5,
         xmonad,
-        xmonad-contrib
+        xmonad-contrib,
+        unix

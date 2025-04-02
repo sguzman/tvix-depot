@@ -1,14 +1,21 @@
+{-# HLINT ignore "Use lambda-case" #-}
+{-# OPTIONS_GHC -Wno-missing-signatures #-}
+{-# OPTIONS_GHC -Wno-unrecognised-pragmas #-}
+
 module Main where
 
 import Data.Function ((&))
+import GHC.IO.StdHandles (stderr)
+import System.Environment qualified
+import System.IO (hPutStrLn)
+import System.Posix.Process (executeFile)
 import XMonad
 import XMonad qualified as Xmonad
 import XMonad.Hooks.EwmhDesktops (ewmh)
-import XMonad.Layout.Decoration
 import XMonad.Layout.MultiToggle
 import XMonad.Layout.MultiToggle.Instances (StdTransformers (..))
-import XMonad.Layout.Tabbed (TabbedDecoration)
-import XMonad.Layout.Tabbed qualified as Tabbed
+import XMonad.Layout.SideBorderDecoration (SideBorderConfig (..), sideBorderLayout)
+import XMonad.Operations qualified as Xmonad.Operations
 import XMonad.StackSet qualified as StackSet
 import XMonad.Util.Cursor (setDefaultCursor)
 import XMonad.Util.EZConfig (additionalKeys, additionalKeysP, removeKeysP)
@@ -18,24 +25,20 @@ data Mode = Normal | Presentation
 main :: IO ()
 main = do
   let config = ewmh myConfig
-  dirs <- Xmonad.getDirectories
-  Xmonad.launch config dirs
+  -- get new xmonad binary from first argument
+  System.Environment.getArgs >>= \args -> case args of
+    [] -> do
+      hPutStrLn stderr "No new xmonad binary specified, launching this xmonad"
+      directories <- Xmonad.getDirectories
+      Xmonad.launch config directories
+    (newBinary : newArgs) -> do
+      Xmonad.Operations.sendReplace
+      hPutStrLn stderr $ "Starting new xmonad binary: " ++ newBinary ++ " with args: " ++ show newArgs
+      executeFile newBinary False newArgs Nothing
 
-myConfig ::
-  XConfig
-    ( MultiToggle
-        ( HCons
-            StdTransformers
-            XMonad.Layout.MultiToggle.EOT
-        )
-        ( ModifiedLayout
-            ( Decoration
-                TabbedDecoration
-                DefaultShrinker
-            )
-            Tall
-        )
-    )
+-- dirs <- Xmonad.getDirectories
+-- Xmonad.launch config dirs
+
 myConfig =
   conf
     { modMask = modKey,
@@ -43,7 +46,8 @@ myConfig =
       focusedBorderColor = "#859900",
       layoutHook = layout,
       startupHook = setDefaultCursor xC_heart,
-      workspaces = workspaceNames
+      workspaces = workspaceNames,
+      borderWidth = 0
     }
     `additionalKeysP` ( [
                           -- fullscreen
@@ -106,16 +110,15 @@ myConfig =
     windowToScreen = toScreen StackSet.shift
 
 -- copied from Xmonad.Config
-layout ::
-  MultiToggle
-    (HCons StdTransformers EOT)
-    (ModifiedLayout (Decoration TabbedDecoration DefaultShrinker) Tall)
-    Window
 layout =
-  tiled
-    & Tabbed.addTabsBottom Tabbed.shrinkText def
+  sideBorderLayout borderConfig tiled
     & toggleFullscreen
   where
+    borderConfig =
+      def
+        { sbActiveColor = "#bbbbbb",
+          sbInactiveColor = "#888888"
+        }
     -- default tiling algorithm partitions the screen into two panes
     tiled = Tall nmaster delta ratio
     -- The default number of windows in the master pane

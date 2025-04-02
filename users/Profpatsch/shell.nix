@@ -56,7 +56,7 @@ pkgs.mkShell {
       h.tmp-postgres
       h.postgresql-simple
       h.resource-pool
-      h.xmonad-contrib
+      h.xmonad-contrib_0_18_1
       h.hs-opentelemetry-sdk
       h.punycode
     ]))

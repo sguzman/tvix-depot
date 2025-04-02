@@ -28,7 +28,7 @@ cradle:
       component: "openlab-tools:exe:openlab-tools"
     - path: "./httzip/Httzip.hs"
       component: "httzip:exe:httzip"
-    - path: "./my-xmonad/Xmonad.hs"
+    - path: "./my-xmonad/xmonad.hs"
       component: "my-xmonad:exe:xmonad"
     - path: "./my-tools/src"
       component: "lib:my-tools"
