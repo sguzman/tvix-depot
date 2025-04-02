@@ -4,14 +4,14 @@
     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
+        // docs: https://github.com/microsoft/vscode-js-debug/blob/main/OPTIONS.md
         {
             "name": "node: Attach to running process",
             "port": 9229,
+            "type": "node",
             "request": "attach",
-            "skipFiles": [
-                "<node_internals>/**"
-            ],
-            "type": "node"
+            "sourceMaps": true,
+            "resolveSourceMapLocations": null
         },
         {
             "name": "run declib",
@@ -21,6 +21,17 @@
             "runtimeExecutable": "ninja",
             "runtimeArgs": [
                 "run",
+            ],
+        },
+        {
+            "name": "run quallenmail",
+            "type": "node",
+            "cwd": "${workspaceFolder}/quallenmail",
+            "request": "launch",
+            "runtimeExecutable": "node",
+            "preLaunchTask": "npm build quallenmail",
+            "runtimeArgs": [
+                "dist/index.js",
             ],
         },
         {
