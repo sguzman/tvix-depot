@@ -86,7 +86,7 @@ mainPage =
 
             <p>You can now run the server with <code>cabal repl openlab-tools/`</code> by executing the <code>main</code> function inside the GHC repl. It starts on port <code>9099</code>.
             <br>
-            To try out changes to the code, stop the server with <kbd><kbd>Ctrl</kbd>+<kbd>z</kbd></kbd> and type <code>:reload</code>, then <code>main</code> again.
+            To try out changes to the code, stop the server with <kbd><kbd>Ctrl</kbd>+<kbd>c</kbd></kbd> and type <code>:reload</code>, then <code>main</code> again.
             <br>
             Finally, from within <code>users/Profpatsch</code> you can start a working development environment by installing <var>vscode</var> or <var>vscodium</var> and the <var>Haskell</var> extension. Then run <code>code .</code> from within the directory.
             </p>
