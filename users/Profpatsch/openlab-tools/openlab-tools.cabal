@@ -104,7 +104,10 @@ executable openlab-tools
 
     ghc-options:
       -threaded
+      -- run idle GC only every 2 minutes to reduce CPU load
+      -with-rtsopts=-I120
 
     build-depends:
         base >=4.15 && <5,
         openlab-tools
+
