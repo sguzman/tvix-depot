@@ -33,8 +33,10 @@ in
         (aspellWithDicts (d: [ d.ru ]))
         amber
         bat
+        btop
         curl
         ddcutil
+        delve
         direnv
         dnsutils
         electrum
