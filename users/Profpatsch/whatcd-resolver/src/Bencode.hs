@@ -17,46 +17,46 @@ import FieldParser qualified as Field
 import Json (RestrictJsonOpts (RestrictJsonOpts), mkJsonArray)
 import Json qualified
 import MyPrelude
-import Parse (Parse, fieldParser, mkParseNoContext, showContext)
+import Parse (Parse, fieldParser, mkParseNoContext)
 import Pretty
 import Text.Printf (printf)
 import Prelude hiding (span)
 
 bencodeBytes :: Parse BEncode ByteString
-bencodeBytes = Parse.mkParseNoContext $ \(ctx, bencode) -> case bencode of
+bencodeBytes = Parse.mkParseNoContext $ \bencode -> case bencode of
   Bencode.BString bs -> Right (toStrictBytes bs)
-  _ -> Left $ [fmt|Expected a bencode byte-string, but got {bencode & prettyBencodeRestricted}, at {showContext ctx}|]
+  _ -> Left $ [fmt|Expected a bencode byte-string, but got {bencode & prettyBencodeRestricted}|]
 
 bencodeInteger :: Parse BEncode Integer
-bencodeInteger = Parse.mkParseNoContext $ \(ctx, bencode) -> case bencode of
+bencodeInteger = Parse.mkParseNoContext $ \bencode -> case bencode of
   Bencode.BInt i -> Right i
-  _ -> Left $ [fmt|Expected a bencode integer, but got {bencode & prettyBencodeRestricted}, at {showContext ctx}|]
+  _ -> Left $ [fmt|Expected a bencode integer, but got {bencode & prettyBencodeRestricted}|]
 
 bencodeNatural :: Parse BEncode Natural
 bencodeNatural = bencodeInteger >>> Parse.fieldParser Field.integralToNatural
 
 bencodeDict :: Parse BEncode (Map Text BEncode)
-bencodeDict = Parse.mkParseNoContext $ \(ctx, bencode) -> case bencode of
+bencodeDict = Parse.mkParseNoContext $ \bencode -> case bencode of
   Bencode.BDict d -> Right $ Map.mapKeys stringToText d
-  _ -> Left $ [fmt|Expected a bencode dict, but got {bencode & prettyBencodeRestricted}, at {showContext ctx}|]
+  _ -> Left $ [fmt|Expected a bencode dict, but got {bencode & prettyBencodeRestricted}|]
 
 bencodeList :: Parse BEncode [BEncode]
-bencodeList = Parse.mkParseNoContext $ \(ctx, bencode) -> case bencode of
+bencodeList = Parse.mkParseNoContext $ \bencode -> case bencode of
   Bencode.BList l -> Right $ l
-  _ -> Left $ [fmt|Expected a bencode list, but got {bencode & prettyBencodeRestricted}, at {showContext ctx}|]
+  _ -> Left $ [fmt|Expected a bencode list, but got {bencode & prettyBencodeRestricted}|]
 
 parseBencode :: Parse ByteString BEncode
-parseBencode = Parse.mkParseNoContext $ \(ctx, bs) -> do
+parseBencode = Parse.mkParseNoContext $ \bs -> do
   let lazy = toLazyBytes bs
   case Bencode.bRead lazy of
-    Nothing -> Left $ [fmt|Failed to parse bencode: {Bencode.BString lazy & prettyBencodeRestricted}, at {showContext ctx}|]
+    Nothing -> Left $ [fmt|Failed to parse bencode: {Bencode.BString lazy & prettyBencodeRestricted}|]
     Just a -> Right a
 
 bencodeTextLenient :: Parse BEncode Text
-bencodeTextLenient = Parse.mkParseNoContext $ \(ctx, bencode) -> do
+bencodeTextLenient = Parse.mkParseNoContext $ \bencode -> do
   case bencode of
     Bencode.BString bs -> Right (bs & toStrictBytes & bytesToTextUtf8Lenient)
-    _ -> Left $ [fmt|Expected a bencode string, but got {bencode & prettyBencodeRestricted}, at {showContext ctx}|]
+    _ -> Left $ [fmt|Expected a bencode string, but got {bencode & prettyBencodeRestricted}|]
 
 prettyBencodeRestricted :: BEncode -> Text
 prettyBencodeRestricted =

@@ -32,8 +32,15 @@ common common-options
     -- known as RecordDotSyntax
     OverloadedRecordDot
 
+    -- Make #labels available
+    OverloadedLabels
+
     -- does not export record fields as functions, use OverloadedRecordDot to access instead
     NoFieldSelectors
+
+    -- Allow the same record field name to be declared twice per module.
+    -- This works, because we use `OverloadedRecordDot` everywhere (enforced by `NoFieldSelectors`).
+    DuplicateRecordFields
 
     -- Record punning
     RecordWildCards
@@ -47,6 +54,9 @@ common common-options
 
     -- to enable the `type` keyword in import lists (ormolu uses this automatically)
     ExplicitNamespaces
+
+    -- allows defining pattern synonyms, but also the `import Foo (pattern FooPattern)` import syntax
+    PatternSynonyms
 
   default-language: GHC2021
 
@@ -69,6 +79,7 @@ library
         pa-label,
         pa-field-parser,
         pa-run-command,
+        attoparsec,
         aeson-better-errors,
         aeson,
         blaze-html,

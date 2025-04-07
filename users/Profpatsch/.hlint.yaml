@@ -54,6 +54,8 @@
 # just use `not x`
 - ignore: { name: Use unless }
 - ignore: { name: Redundant <&> }
+# cannot discover anything in quasi quotes so completely bugged
+- ignore: { name: Use lambda-case }
 
 # list comprehensions are a seldomly used part of the Haskell language
 # and they introduce syntactic overhead that is usually not worth the conciseness

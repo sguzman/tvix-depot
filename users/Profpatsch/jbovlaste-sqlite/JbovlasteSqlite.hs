@@ -20,7 +20,8 @@ import Database.SQLite.Simple.FromField qualified as Sqlite
 import Database.SQLite.Simple.QQ qualified as Sqlite
 import FieldParser qualified as Field
 import Label
-import Parse
+import Parse (Parse, mkParseNoContext, mkParsePushContext)
+import Parse qualified
 import PossehlAnalyticsPrelude
 import Text.XML (def)
 import Text.XML qualified as Xml
@@ -176,22 +177,22 @@ withSqlite fileName inner = Sqlite.withConnection fileName $ \conn -> do
 parseJbovlasteXml :: (HasField "documentRoot" r Xml.Element) => r -> Either ErrorTree [Valsi]
 parseJbovlasteXml xml =
   xml.documentRoot
-    & runParse
+    & Parse.runParse
       "cannot parse jbovlaste.xml"
       parser
   where
     parser =
       (element "dictionary" <&> (.elementNodes) <&> mapMaybe nodeElementMay)
-        >>> ( find
+        >>> ( Parse.find
                 ( element "direction"
                     >>> do
-                      (attribute "from" >>> exactly showToText "lojban")
-                      *> (attribute "to" >>> exactly showToText "English")
-                      *> Cat.id
+                      (attribute "from" >>> Parse.exactly showToText "lojban")
+                    *> (attribute "to" >>> Parse.exactly showToText "English")
+                    *> Cat.id
                 )
                 <&> (\x -> x.elementNodes <&> nodeElementMay)
             )
-        >>> (multiple (maybe valsi) <&> catMaybes)
+        >>> (Parse.multiple (Parse.maybe valsi) <&> catMaybes)
     valsi =
       element "valsi"
         >>> do
@@ -203,34 +204,34 @@ parseJbovlasteXml xml =
 
           let subElementContent elName =
                 subNodes
-                  >>> ( (find (element elName))
+                  >>> ( (Parse.find (element elName))
                           <&> (.elementNodes)
                       )
-                  >>> exactlyOne
+                  >>> Parse.exactlyOne
                   >>> content
           let optionalSubElementContent elName =
                 subNodes
-                  >>> ((findAll (element elName) >>> zeroOrOne))
-                  >>> (maybe (lmap (.elementNodes) exactlyOne >>> content))
+                  >>> ((Parse.findAll (element elName) >>> Parse.zeroOrOne))
+                  >>> (Parse.maybe (lmap (.elementNodes) Parse.exactlyOne >>> content))
 
           word <- attribute "word"
           typ <- attribute "type"
           selmaho <- optionalSubElementContent "selmaho"
           definition <- subElementContent "definition"
-          definitionId <- subElementContent "definitionid" >>> fieldParser Field.decimalNatural
+          definitionId <- subElementContent "definitionid" >>> Parse.fieldParser Field.decimalNatural
           notes <- optionalSubElementContent "notes"
           glosswords <-
-            (subNodes >>> findAll (element "glossword"))
-              >>> ( multiple $ do
+            (subNodes >>> Parse.findAll (element "glossword"))
+              >>> ( Parse.multiple $ do
                       word' <- label @"word" <$> (attribute "word")
                       sense <- label @"sense" <$> (attributeMay "sense")
                       pure $ T2 word' sense
                   )
           keywords <-
-            (subNodes >>> findAll (element "keyword"))
-              >>> ( multiple $ do
+            (subNodes >>> Parse.findAll (element "keyword"))
+              >>> ( Parse.multiple $ do
                       word' <- label @"word" <$> (attribute "word")
-                      place <- label @"place" <$> (attribute "place" >>> fieldParser Field.decimalNatural)
+                      place <- label @"place" <$> (attribute "place" >>> Parse.fieldParser Field.decimalNatural)
                       sense <- label @"sense" <$> (attributeMay "sense")
                       pure $ T3 word' place sense
                   )
@@ -331,16 +332,16 @@ nodeElementMay = \case
   _ -> Nothing
 
 element :: Text -> Parse Xml.Element Xml.Element
-element name = Parse $ \(ctx, el) ->
+element name = mkParsePushContext name $ \el ->
   if el.elementName.nameLocalName == name
-    then Success (ctx & addContext (prettyXmlName el.elementName), el)
-    else Failure $ singleton [fmt|Expected element named <{name}> but got {el & prettyXmlElement} at {showContext ctx}|]
+    then Right el
+    else Left [fmt|Expected element named <{name}> but got {el & prettyXmlElement}|]
 
 content :: Parse Xml.Node Text
-content = Parse $ \(ctx, node) -> case node of
-  Xml.NodeContent t -> Success (ctx, t)
+content = mkParseNoContext $ \node -> case node of
+  Xml.NodeContent t -> Right t
   -- TODO: give an example of the node content?
-  n -> Failure $ singleton [fmt|Expected a content node, but got a {n & nodeType} node, at {showContext ctx}|]
+  n -> Left [fmt|Expected a content node, but got a {n & nodeType} node|]
     where
       nodeType = \case
         Xml.NodeContent _ -> "content" :: Text
@@ -349,16 +350,16 @@ content = Parse $ \(ctx, node) -> case node of
         Xml.NodeElement _ -> "element"
 
 attribute :: Text -> Parse Xml.Element Text
-attribute name = Parse $ \(ctx, el) ->
+attribute name = mkParsePushContext name $ \el ->
   case el.elementAttributes & Map.mapKeys (.nameLocalName) & Map.lookup name of
-    Just a -> Success (ctx & addContext [fmt|{{attr:{name}}}|], a)
-    Nothing -> Failure $ singleton [fmt|Attribute "{name}" missing at {showContext ctx}|]
+    Just a -> Right a
+    Nothing -> Left [fmt|Attribute "{name}" missing|]
 
 attributeMay :: Text -> Parse Xml.Element (Maybe Text)
-attributeMay name = Parse $ \(ctx, el) ->
+attributeMay name = mkParsePushContext name $ \el ->
   case el.elementAttributes & Map.mapKeys (.nameLocalName) & Map.lookup name of
-    Just a -> Success (ctx & addContext [fmt|{{attr:{name}}}|], Just a)
-    Nothing -> Success (ctx, Nothing)
+    Just a -> Right $ Just a
+    Nothing -> Right Nothing
 
 instance
   ( Sqlite.FromField t1,

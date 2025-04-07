@@ -55,7 +55,7 @@ import Network.Wai.Parse (parseContentType)
 import OpenTelemetry.Attributes qualified as Otel
 import OpenTelemetry.Trace qualified as Otel hiding (getTracer, inSpan, inSpan')
 import OpenTelemetry.Trace.Monad qualified as Otel
-import Parse (Parse, showContext)
+import Parse (Parse)
 import Parse qualified
 import Postgres.Decoder qualified as Dec
 import Postgres.MonadPostgres
@@ -882,17 +882,17 @@ singleQueryArgument :: Text -> FieldParser ByteString to -> Parse Http.Query to
 singleQueryArgument field inner =
   Parse.mkParsePushContext
     field
-    ( \(ctx, qry) -> case qry
+    ( \qry -> case qry
         & mapMaybe
           ( \(k, v) ->
               if k == (field & textToBytesUtf8)
                 then Just v
                 else Nothing
           ) of
-        [] -> Left [fmt|No such query argument "{field}", at {ctx & Parse.showContext}|]
+        [] -> Left [fmt|No such query argument "{field}"|]
         [Nothing] -> Left [fmt|Expected one query argument with a value, but "{field}" was a query flag|]
         [Just one] -> Right one
-        more -> Left [fmt|More than one value for query argument "{field}": {show more}, at {ctx & Parse.showContext}|]
+        more -> Left [fmt|More than one value for query argument "{field}": {show more}|]
     )
     >>> Parse.fieldParser inner
 
@@ -900,7 +900,7 @@ singleQueryArgumentMay :: Text -> FieldParser ByteString to -> Parse Http.Query 
 singleQueryArgumentMay field inner =
   Parse.mkParsePushContext
     field
-    ( \(ctx, qry) -> case qry
+    ( \qry -> case qry
         & mapMaybe
           ( \(k, v) ->
               if k == (field & textToBytesUtf8)
@@ -910,7 +910,7 @@ singleQueryArgumentMay field inner =
         [] -> Right Nothing
         [Nothing] -> Left [fmt|Expected one query argument with a value, but "{field}" was a query flag|]
         [Just one] -> Right (Just one)
-        more -> Left [fmt|More than one value for query argument "{field}": {show more}, at {ctx & Parse.showContext}|]
+        more -> Left [fmt|More than one value for query argument "{field}": {show more}|]
     )
     >>> Parse.maybe (Parse.fieldParser inner)
 

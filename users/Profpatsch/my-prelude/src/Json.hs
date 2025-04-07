@@ -58,9 +58,9 @@ toParseJSONErrorTree = Json.toAesonParser prettyErrorTree
 
 -- | Run the json parser on the given value.
 parseJsonValue :: Json.ParseT ErrorTree Identity a -> Parse Value a
-parseJsonValue inner = Parse.mkParseNoContext $ \(ctx, val) ->
+parseJsonValue inner = Parse.mkParseNoContext $ \val ->
   case Json.parseValue inner val of
-    Left err -> Left $ err & parseErrorTree [fmt|Cannot parse json value, at {Parse.showContext ctx}|]
+    Left err -> Left $ err & parseErrorTree [fmt|Cannot parse json value|]
     Right a -> Right a
 
 -- | Convert a 'Json.ParseError' to a corresponding 'ErrorTree'
