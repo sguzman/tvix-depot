@@ -423,10 +423,10 @@ nonEmptyDef def xs =
     Nothing -> def :| []
     Just ne -> ne
 
--- | If the list is not empty, run the given function with a NonEmpty list, otherwise just return []
-overNonEmpty :: (Applicative f) => (NonEmpty a -> f [b]) -> [a] -> f [b]
+-- | If the list is not empty, run the given function with a NonEmpty list, otherwise just return the mempty value for the result.
+overNonEmpty :: (Applicative f, Monoid m) => (NonEmpty a -> f m) -> [a] -> f m
 overNonEmpty f xs = case xs of
-  IsEmpty -> pure []
+  IsEmpty -> pure mempty
   IsNonEmpty xs' -> f xs'
 
 -- | Zip two non-empty lists.

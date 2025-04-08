@@ -79,12 +79,14 @@ instance Profunctor Parse where
   lmap f (Parse p) = Parse $ \b -> p (f b)
   rmap = (<$>)
 
+-- | Run a 'Parse' and return the result or a structured error tree.
 runParse :: Error -> Parse from to -> from -> Either ErrorTree to
 runParse errMsg parser t =
   runParse' parser t
     & first (mergeParseErrorContextIntoTree >>> nestedMultiError errMsg)
     & validationToEither
 
+-- | Internal parse runner (prefer 'useParse' because this leaks implementation details).
 runParse' :: Parse from to -> from -> Validation ParseError to
 runParse' (Parse f) from = f from
 
@@ -93,6 +95,12 @@ name :: Text -> Parse from to -> Parse from to
 name n inner = Parse $ \from ->
   runParse' inner from
     & first (\ParseError {..} -> ParseError {ctx = n : ctx, ..})
+
+-- | Pass the parse input as plain argument, for example for putting it into the error message.
+--
+-- NB: if you just need to continue with parsing, use '>>>' for combining parsers.
+withFrom :: (from -> Parse from to) -> Parse from to
+withFrom f = Parse $ \from -> runParse' (f from) from
 
 -- | Create parser from the given function, while pushing the given Text as context element for nested parsers.
 mkParsePushContext :: Text -> (from -> Either ErrorTree to) -> Parse from to

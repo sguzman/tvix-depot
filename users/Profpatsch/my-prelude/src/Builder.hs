@@ -23,14 +23,18 @@ module Builder
     scientificDecimalB,
     intersperseT,
     intersperseB,
+    padPrefixB,
+    padPrefixT,
   )
 where
 
 import Data.ByteString.Builder qualified as Bytes
 import Data.ByteString.Builder.Scientific qualified as Scientific.Bytes
+import Data.ByteString.Lazy qualified as ByteStringL
 import Data.ByteString.Lazy qualified as Bytes.Lazy
 import Data.Functor.Contravariant
 import Data.Functor.Contravariant.Divisible
+import Data.Int (Int64)
 import Data.String
 import Data.Text.Lazy qualified as Text.Lazy
 import Data.Text.Lazy.Builder qualified as Text
@@ -142,3 +146,28 @@ intersperseB sep a = ((),) >$< intersperseB' sep a
 
 intersperseB' :: BytesBuilder b -> BytesBuilder a -> BytesBuilder (b, [a])
 intersperseB' (BytesBuilder sep) (BytesBuilder a) = BytesBuilder $ \(b, as) -> mintersperse (sep b) (fmap a as)
+
+-- | Pad the given string
+--
+-- ATTN: has to build the string first to figure out the length.
+padPrefixB :: Natural -> Word8 -> BytesBuilder a -> BytesBuilder a
+padPrefixB targetLength w8 (BytesBuilder b) = BytesBuilder $ \a -> do
+  let builder = b a
+  -- TODO: assert fromIntegral does not overflow
+  let tlInt = fromIntegral @Natural @Int64 targetLength
+  let len = ByteStringL.length (Bytes.toLazyByteString builder)
+  if len < tlInt
+    then Bytes.lazyByteString (ByteStringL.replicate (tlInt - len) w8) <> builder
+    else builder
+
+-- | Pad the given string
+--
+-- ATTN: has to build the string first to figure out the length.
+padPrefixT :: Natural -> Char -> TextBuilder a -> TextBuilder a
+padPrefixT targetLength c (TextBuilder f) = TextBuilder $ \a -> do
+  let builder = f a
+  let tlInt = fromIntegral @Natural @Int64 targetLength
+  let len = Text.Lazy.length (Text.toLazyText builder)
+  if len < tlInt
+    then Text.fromLazyText (Text.Lazy.replicate (tlInt - len) (Text.Lazy.singleton c)) <> builder
+    else builder
