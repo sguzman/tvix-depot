@@ -1,7 +1,5 @@
 {-# LANGUAGE DeriveAnyClass #-}
-{-# LANGUAGE DuplicateRecordFields #-}
 {-# LANGUAGE QuasiQuotes #-}
-{-# LANGUAGE ScopedTypeVariables #-}
 
 module OpenlabTools where
 
@@ -13,7 +11,6 @@ import Control.Monad.Except (runExcept, throwError)
 import Control.Monad.Logger qualified as Logger
 import Control.Monad.Logger.CallStack
 import Control.Monad.Reader
-import Data.Aeson.BetterErrors qualified as Json
 import Data.Attoparsec.ByteString qualified as Atto
 import Data.CaseInsensitive qualified as CaseInsensitive
 import Data.Either (partitionEithers)
@@ -33,26 +30,21 @@ import Debug.Trace
 import FieldParser (FieldParser' (..))
 import FieldParser qualified as Field
 import FieldParser qualified as Parse
-import GHC.Records (HasField (..))
 import GHC.Stack qualified
 import IHP.HSX.QQ (hsx)
-import Json qualified
 import Label
 import MyLabel
 import MyPrelude
 import Network.HTTP.Client.Conduit qualified as Http
 import Network.HTTP.Simple qualified as Http
-import Network.HTTP.Types
 import Network.HTTP.Types qualified as Http
 import Network.Wai qualified as Wai
 import Network.Wai.Handler.Warp qualified as Warp
-import Network.Wai.Parse qualified as Wai
 import OpenTelemetry.Trace qualified as Otel hiding (getTracer, inSpan, inSpan')
 import OpenTelemetry.Trace.Core qualified as Otel hiding (inSpan, inSpan')
 import OpenTelemetry.Trace.Monad qualified as Otel
 import Parse (Parse, mkParseNoContext, mkParsePushContext)
 import Parse qualified
-import Pretty
 import System.Environment qualified as Env
 import System.IO qualified as IO
 import Text.Blaze.Html.Renderer.Pretty qualified as Html.Pretty
@@ -64,14 +56,13 @@ import Text.StringLike qualified as Soup
 import UnliftIO hiding (Handler, newTVarIO)
 import Prelude hiding (span, until)
 
+-- | Link to the https://mapall.space heatmap for the OpenLab Augsburg
 mapallSpaceOla :: Text
 mapallSpaceOla = "https://mapall.space/heatmap/show.php?id=OpenLab+Augsburg"
 
+-- | Link to the OpenLab Augsburg wiki page containing the calendar html
 openlabWikiCalendar :: Text
 openlabWikiCalendar = "https://wiki.openlab-augsburg.de"
-
-main :: IO ()
-main = runApp
 
 mainPage :: Html.Html
 mainPage =
@@ -120,17 +111,14 @@ mainPage =
 debug :: Bool
 debug = False
 
-runAppWith :: AppT IO a -> IO a
-runAppWith appT = withTracer $ \tracer -> do
+-- | Run the given application; can be used to test functions that return 'AppT'.
+mainWith :: AppT IO a -> IO a
+mainWith appT = withTracer $ \tracer -> do
   runReaderT appT.unAppT Context {..}
 
-runApp :: IO ()
-runApp = runAppWith $ do
-  let renderHtml =
-        if debug
-          then Html.Pretty.renderHtml >>> stringToText >>> textToBytesUtf8 >>> toLazyBytes
-          else Html.renderHtml
-
+-- Run the app.
+main :: IO ()
+main = mainWith $ do
   let runApplication ::
         (MonadUnliftIO m, MonadLogger m) =>
         ( Wai.Request ->
@@ -148,64 +136,68 @@ runApp = runAppWith $ do
                     respond (Wai.responseLBS Http.status500 [] "")
           liftIO $ catchAppException (runInIO $ app req (\resp -> liftIO $ respond resp))
 
-  let h extra res = Wai.responseLBS Http.ok200 (("Content-Type", "text/html") : extra) res
   runHandlers
     runApplication
-    [ Handler
-        { path = "",
-          body =
-            Body
-              (pure ())
-              (\((), _) -> pure $ h [] (renderHtml mainPage))
-        },
-      Handler
-        { path = "snips/table-opening-hours-last-week",
-          body =
-            Body
-              ((label @"ifModifiedSince" <$> parseIfModifiedSince))
-              ( \(req', cache) -> do
-                  now <- liftIO getCurrentTime <&> mkSecondTime
-                  new <- updateCacheIfNewer now cache heatmap
-                  let cacheToHeaders =
-                        [ ("Last-Modified", new.lastModified & formatHeaderTime),
-                          ("Expires", new.until & formatHeaderTime),
-                          ( "Cache-Control",
-                            let maxAge = new.until `diffSecondTime` now
-                             in [fmt|max-age={maxAge & floor @NominalDiffTime @Int  & show}, immutable|]
-                          )
-                        ]
-                  if
-                    -- If the last cache update is newer or equal to the requested version, we can tell the browser it’s fine
-                    | Just modifiedSince <- req'.ifModifiedSince,
-                      modifiedSince >= new.lastModified ->
-                        pure $ Wai.responseLBS Http.status304 cacheToHeaders ""
-                    | otherwise ->
-                        pure $ h cacheToHeaders (new.result & toLazyBytes)
-              )
-        },
-      Handler
-        { path = "events/openlab-augsburg-recurring-events.ics",
-          body =
-            Body
-              (pure ())
-              ( \(_req', _cache) -> do
-                  cal <- readOpenlabWikiCalendar
-                  pure $
-                    Wai.responseLBS
-                      Http.status200
-                      [("Content-Type", "text/calendar")]
-                      (cal.ical & textToBytesUtf8 & toLazyBytes)
-              )
-        },
-      Handler
-        { path = "events/debug.html",
-          body =
-            Body
-              (pure ())
-              ( \(_req', _cache) -> do
-                  cal <- readOpenlabWikiCalendar
-                  let html =
-                        [hsx|
+    appHandlers
+
+-- | App handlers
+appHandlers :: [Handler (AppT IO)]
+appHandlers = do
+  [ Handler
+      { path = "",
+        body =
+          Body
+            (pure ())
+            (\((), _) -> pure $ ok200Html [] (renderHtml mainPage))
+      },
+    Handler
+      { path = "snips/table-opening-hours-last-week",
+        body =
+          Body
+            ((label @"ifModifiedSince" <$> parseIfModifiedSince))
+            ( \(req', cache) -> do
+                now <- liftIO getCurrentTime <&> mkSecondTime
+                new <- updateCacheIfNewer now cache heatmap
+                let cacheToHeaders =
+                      [ ("Last-Modified", new.lastModified & formatHeaderTime),
+                        ("Expires", new.until & formatHeaderTime),
+                        ( "Cache-Control",
+                          let maxAge = new.until `diffSecondTime` now
+                           in [fmt|max-age={maxAge & floor @NominalDiffTime @Int  & show}, immutable|]
+                        )
+                      ]
+                if
+                  -- If the last cache update is newer or equal to the requested version, we can tell the browser it’s fine
+                  | Just modifiedSince <- req'.ifModifiedSince,
+                    modifiedSince >= new.lastModified ->
+                      pure $ Wai.responseLBS Http.status304 cacheToHeaders ""
+                  | otherwise ->
+                      pure $ ok200Html cacheToHeaders (new.result & toLazyBytes)
+            )
+      },
+    Handler
+      { path = "events/openlab-augsburg-recurring-events.ics",
+        body =
+          Body
+            (pure ())
+            ( \(_req', _cache) -> do
+                cal <- readOpenlabWikiCalendar
+                pure $
+                  Wai.responseLBS
+                    Http.status200
+                    [("Content-Type", "text/calendar")]
+                    (cal.ical & textToBytesUtf8 & toLazyBytes)
+            )
+      },
+    Handler
+      { path = "events/debug.html",
+        body =
+          Body
+            (pure ())
+            ( \(_req', _cache) -> do
+                cal <- readOpenlabWikiCalendar
+                let html =
+                      [hsx|
                       <!DOCTYPE html>
                       <head>
                         <title>Openlab Events Ical Debugging</title>
@@ -226,15 +218,22 @@ runApp = runAppWith $ do
                         </pre>
                       </body>
                    |]
-                  pure $
-                    Wai.responseLBS
-                      Http.status200
-                      [("Content-Type", "text/html")]
-                      (html & Html.renderHtml)
-              )
-        }
+                pure $
+                  Wai.responseLBS
+                    Http.status200
+                    [("Content-Type", "text/html")]
+                    (html & Html.renderHtml)
+            )
+      }
     ]
   where
+    renderHtml =
+      if debug
+        then Html.Pretty.renderHtml >>> stringToText >>> textToBytesUtf8 >>> toLazyBytes
+        else Html.renderHtml
+
+    ok200Html extra res = Wai.responseLBS Http.ok200 (("Content-Type", "text/html") : extra) res
+
     -- "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Last-Modified#syntax"
     headerFormat = "%a, %d %b %0Y %T GMT"
     formatHeaderTime (SecondTime t) =
@@ -270,11 +269,7 @@ runApp = runAppWith $ do
         (Parse.maybe $ Parse.fieldParser parseHeaderTime)
         & rmap (fmap mkSecondTime)
 
-parseRequest :: (MonadThrow f) => Otel.Span -> Parse from a -> from -> f a
-parseRequest span parser req =
-  Parse.runParse "Unable to parse the HTTP request" parser req
-    & assertM span id
-
+-- | Extract the heatmap from https://mapall.space
 heatmap :: AppT IO ByteString
 heatmap = do
   Http.httpBS [fmt|GET {mapallSpaceOla}|]
@@ -315,6 +310,7 @@ heatmap = do
       [Soup.Tag ByteString]
     wrapTagStream tag inner = (Soup.TagOpen (tag.el) tag.attrs : inner) <> [Soup.TagClose tag.el]
 
+-- | Read the OpenLab wiki calendar from the wiki page and parse it into a list of events.
 readOpenlabWikiCalendar :: AppT IO (T2 "err" ErrorTree "ical" Text)
 readOpenlabWikiCalendar =
   Http.httpBS @(AppT IO)
@@ -674,6 +670,7 @@ data StartTime
     StartTimeEoD HhMm
   deriving stock (Show, Eq)
 
+-- | Some examples of datespecs that should parse.
 testParseDateSpec :: IO ()
 testParseDateSpec = do
   let specs =
@@ -685,6 +682,7 @@ testParseDateSpec = do
     let result = Parse.runFieldParser (attoparsecBytes' [fmt|error parsing dateSpec from: {dateSpec & bytesToTextUtf8Lenient}|] parseDateSpec) dateSpec
     print result
 
+-- | Turn Attoparsec parser into FieldParser, and keep the attoparsec error message.
 attoparsecBytes' :: Text -> Atto.Parser a -> FieldParser' Error ByteString a
 attoparsecBytes' err parser =
   let parseAll = Atto.parseOnly (parser <* Atto.endOfInput)
@@ -692,6 +690,7 @@ attoparsecBytes' err parser =
         Left attoErr -> Left $ attoErr & stringToText & newError & errorContext err
         Right a -> Right a
 
+-- | Ical data for one of our recurring events
 data OpenlabWikiCalendarIcal = OpenlabWikiCalendarIcal
   { since :: Time.Day,
     stableId :: Text,
@@ -700,11 +699,12 @@ data OpenlabWikiCalendarIcal = OpenlabWikiCalendarIcal
     body :: [Soup.Tag ByteString]
   }
 
+-- | Generate an iCal file from the given list of events.
 mkOpenlabWikiCalendarIcal ::
   [OpenlabWikiCalendarIcal] ->
   Text
 mkOpenlabWikiCalendarIcal dat =
-  [fmt|{mkIcalHeader :: Text}
+  [fmt|{openlabWikiCalendarIcalHeader :: Text}
 {icalEvents :: Text}
 END:VCALENDAR
 |]
@@ -749,6 +749,7 @@ data HhMm = HhMm
   }
   deriving stock (Show, Eq)
 
+-- | Create an iCal date time in the format @yyyymmddThhmmss@
 mkIcalDateTime :: Time.Day -> HhMm -> Text
 mkIcalDateTime day hhmm =
   day & Time.toGregorian & \(y, m, d) ->
@@ -756,6 +757,7 @@ mkIcalDateTime day hhmm =
   where
     pad2 = buildText (padPrefixT 2 '0' intDecimalT)
 
+-- | Convert a HhMm to the iCal time format @hhmmss@
 hhMmToIcalTime :: HhMm -> Text
 hhMmToIcalTime (HhMm h m) = do
   let pad2 = buildText (padPrefixT 2 '0' naturalDecimalT)
@@ -770,8 +772,9 @@ escapeIcalText =
     >>> Text.replace "," "\\,"
     >>> Text.replace "\n" "\\n"
 
-mkIcalHeader :: Text
-mkIcalHeader =
+-- | A standard VCALENDAR header for our calendar file, including the timezone definition.
+openlabWikiCalendarIcalHeader :: Text
+openlabWikiCalendarIcalHeader =
   [fmt|BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//openlab.augsburg.de/recurring-events//de-DE
@@ -799,6 +802,7 @@ RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU
 END:DAYLIGHT
 END:VTIMEZONE|]
 
+-- | Data to create a single iCal event
 data IcalEvent = IcalEvent
   { summary :: Text,
     uid :: Text,
@@ -835,6 +839,7 @@ exampleIcalEvent =
         rrule = "FREQ=MONTHLY;BYMONTHDAY=5"
       }
 
+-- | Create an iCal event from the given data.
 mkIcalEvent ::
   IcalEvent ->
   Text
@@ -856,17 +861,17 @@ data Handler m = Handler
     body :: Body m
   }
 
+-- | A request Body is a parser for the request object and a function that receives a parsed request
+-- and a cache with potentially previously cached results.
 data Body m
   = forall a.
     Body
       (Parse Wai.Request a)
       ((a, TVar (Cache ByteString)) -> m Wai.Response)
 
+-- | Turn a list of handlers into something that slots into a "Network.Wai" Application.
 runHandlers ::
   (Otel.MonadTracer m, MonadUnliftIO m, MonadThrow m) =>
-  -- ( (Wai.Request -> (Wai.Response -> m Wai.ResponseReceived) -> m Wai.ResponseReceived) ->
-  --   m ()
-  -- ) ->
   ( (Wai.Request -> (Wai.Response -> m a) -> m a) ->
     m ()
   ) ->
@@ -903,6 +908,11 @@ runHandlers runApplication handlers = do
               req' <- req & parseRequest span parse
               resp <- runHandler (req', handler.cache)
               respond resp
+  where
+    parseRequest :: (MonadThrow f) => Otel.Span -> Parse from a -> from -> f a
+    parseRequest span parser req =
+      Parse.runParse "Unable to parse the HTTP request" parser req
+        & assertM span id
 
 inSpan :: (MonadUnliftIO m, Otel.MonadTracer m) => Text -> m a -> m a
 inSpan name = Otel.inSpan name Otel.defaultSpanArguments
@@ -911,90 +921,7 @@ inSpan' :: Text -> (Otel.Span -> m a) -> m a
 -- inSpan' name = Otel.inSpan' name Otel.defaultSpanArguments
 inSpan' _name act = act (error "todo telemetry disabled")
 
-zipT2 ::
-  forall l1 l2 t1 t2.
-  ( HasField l1 (T2 l1 [t1] l2 [t2]) [t1],
-    HasField l2 (T2 l1 [t1] l2 [t2]) [t2]
-  ) =>
-  T2 l1 [t1] l2 [t2] ->
-  [T2 l1 t1 l2 t2]
-zipT2 xs =
-  zipWith
-    (\t1 t2 -> T2 (label @l1 t1) (label @l2 t2))
-    (getField @l1 xs)
-    (getField @l2 xs)
-
-unzipT2 :: forall l1 t1 l2 t2. [T2 l1 t1 l2 t2] -> T2 l1 [t1] l2 [t2]
-unzipT2 xs = xs <&> toTup & unzip & fromTup
-  where
-    toTup :: forall a b. T2 a t1 b t2 -> (t1, t2)
-    toTup (T2 a b) = (getField @a a, getField @b b)
-    fromTup :: (a, b) -> T2 l1 a l2 b
-    fromTup (t1, t2) = T2 (label @l1 t1) (label @l2 t2)
-
-unzipT3 :: forall l1 t1 l2 t2 l3 t3. [T3 l1 t1 l2 t2 l3 t3] -> T3 l1 [t1] l2 [t2] l3 [t3]
-unzipT3 xs = xs <&> toTup & unzip3 & fromTup
-  where
-    toTup :: forall a b c. T3 a t1 b t2 c t3 -> (t1, t2, t3)
-    toTup (T3 a b c) = (getField @a a, getField @b b, getField @c c)
-    fromTup :: (a, b, c) -> T3 l1 a l2 b l3 c
-    fromTup (t1, t2, t3) = T3 (label @l1 t1) (label @l2 t2) (label @l3 t3)
-
-newtype Optional a = OptionalInternal (Maybe a)
-
-mkOptional :: a -> Optional a
-mkOptional defaultValue = OptionalInternal $ Just defaultValue
-
-defaults :: Optional a
-defaults = OptionalInternal Nothing
-
-instance HasField "withDefault" (Optional a) (a -> a) where
-  getField (OptionalInternal m) defaultValue = case m of
-    Nothing -> defaultValue
-    Just a -> a
-
-httpJson ::
-  ( MonadIO m,
-    MonadThrow m
-  ) =>
-  (Optional (Label "contentType" ByteString)) ->
-  Otel.Span ->
-  Json.Parse ErrorTree b ->
-  Http.Request ->
-  m b
-httpJson opts span parser req = do
-  let opts' = opts.withDefault (label @"contentType" "application/json")
-  Http.httpBS req
-    >>= assertM
-      span
-      ( \resp -> do
-          let statusCode = resp & Http.responseStatus & (.statusCode)
-              contentType =
-                resp
-                  & Http.responseHeaders
-                  & List.lookup "content-type"
-                  <&> Wai.parseContentType
-                  <&> (\(ct, _mimeAttributes) -> ct)
-          if
-            | statusCode == 200,
-              Just ct <- contentType,
-              ct == opts'.contentType ->
-                Right $ (resp & Http.responseBody)
-            | statusCode == 200,
-              Just otherType <- contentType ->
-                Left [fmt|Server returned a non-json body, with content-type "{otherType}"|]
-            | statusCode == 200,
-              Nothing <- contentType ->
-                Left [fmt|Server returned a body with unspecified content type|]
-            | code <- statusCode -> Left $ singleError [fmt|Server returned an non-200 error code, code {code}: {[pretty resp] & prettyErrsNoColor}|]
-      )
-    >>= assertM
-      span
-      ( \body ->
-          Json.parseStrict parser body
-            & first (Json.parseErrorTree "could not parse redacted response")
-      )
-
+-- | Assert the given function returns Right, and throw the error if it fails.
 assertM :: (MonadThrow f) => Otel.Span -> (t -> Either ErrorTree a) -> t -> f a
 assertM span f v = case f v of
   Right a -> pure a
@@ -1010,6 +937,8 @@ mkSecondTime utcTime = SecondTime utcTime {utctDayTime = Time.secondsToDiffTime 
 diffSecondTime :: SecondTime -> SecondTime -> NominalDiffTime
 diffSecondTime (SecondTime a) (SecondTime b) = diffUTCTime a b
 
+-- | A cache entry that contains the name of the cache,
+-- the time until it is valid, the last modified time, and the cached result.
 data Cache a = Cache
   { name :: !Text,
     until :: !SecondTime,
@@ -1018,12 +947,14 @@ data Cache a = Cache
   }
   deriving stock (Show)
 
+-- | Create cache from a name and an initial result.
 newCache :: Text -> a -> IO (TVar (Cache a))
 newCache name result = do
   let until = mkSecondTime $ Time.UTCTime {utctDay = Time.ModifiedJulianDay 1, utctDayTime = 1}
   let lastModified = until
   newTVarIO $ Cache {..}
 
+-- | Update the cache with a new result, unconditionally.
 updateCache :: (NFData a, Eq a) => SecondTime -> TVar (Cache a) -> a -> STM (Cache a)
 updateCache now cache result' = do
   -- make sure we don’t hold onto the world by deepseq-ing and evaluating to WHNF
@@ -1053,22 +984,7 @@ updateCacheIfNewer now cache act = withRunInIO $ \runInIO -> do
       atomically $ updateCache now cache res
     else pure old
 
--- pgFormat <- readTools (label @"toolsEnvVar" "OPENLAB_TOOLS_TOOLS") (readTool "pg_format")
--- let config = label @"logDatabaseQueries" LogDatabaseQueries
--- pgConnPool <-
---   Pool.newPool $
---     Pool.defaultPoolConfig
---       {- resource init action -} (Postgres.connectPostgreSQL (db & TmpPg.toConnectionString))
---       {- resource destruction -} Postgres.close
---       {- unusedResourceOpenTime -} 10
---       {- max resources across all stripes -} 20
--- transmissionSessionId <- newEmptyMVar
--- let newAppT = do
---       logInfo [fmt|Running with config: {showPretty config}|]
---       logInfo [fmt|Connected to database at {db & TmpPg.toDataDirectory} on socket {db & TmpPg.toConnectionString}|]
---       appT
--- runReaderT newAppT.unAppT Context {..}
-
+-- | Setup the otel tracer
 withTracer :: (Otel.Tracer -> IO c) -> IO c
 withTracer f = do
   setDefaultEnv "OTEL_SERVICE_NAME" "whatcd-resolver"
@@ -1079,20 +995,23 @@ withTracer f = do
     Otel.shutdownTracerProvider
     -- Get a tracer so you can create spans
     (\tracerProvider -> f $ Otel.makeTracer tracerProvider "whatcd-resolver" Otel.tracerOptions)
+  where
+    setDefaultEnv :: String -> String -> IO ()
+    setDefaultEnv envName defaultValue = do
+      Env.lookupEnv envName >>= \case
+        Just _env -> pure ()
+        Nothing -> Env.setEnv envName defaultValue
 
-setDefaultEnv :: String -> String -> IO ()
-setDefaultEnv envName defaultValue = do
-  Env.lookupEnv envName >>= \case
-    Just _env -> pure ()
-    Nothing -> Env.setEnv envName defaultValue
-
+-- | App environment
 data Context = Context
   { tracer :: Otel.Tracer
   }
 
+-- | A wrapper around our context environment
 newtype AppT m a = AppT {unAppT :: ReaderT Context m a}
   deriving newtype (Functor, Applicative, Monad, MonadIO, MonadUnliftIO, MonadThrow)
 
+-- | Application exception, thrown by the @appThrow*@ functions
 data AppException = AppException Text
   deriving stock (Show)
   deriving anyclass (Exception)
@@ -1125,6 +1044,7 @@ recordException span dat = liftIO $ do
         ..
       }
 
+-- | Throw the given error tree as app exception, and record it in the span
 appThrowTree :: (MonadThrow m) => Otel.Span -> ErrorTree -> m a
 appThrowTree _span exc = do
   let msg = prettyErrorTree exc
@@ -1136,6 +1056,7 @@ appThrowTree _span exc = do
   --   )
   throwM $ AppException msg
 
+-- | If Left, throw the given error tree as app exception, and record it in the span
 orAppThrowTree :: (MonadThrow m) => Otel.Span -> Either ErrorTree a -> m a
 orAppThrowTree span = \case
   Left err -> appThrowTree span err
