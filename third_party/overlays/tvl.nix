@@ -84,24 +84,31 @@ depot.nix.readTree.drvTargets {
 
       # Override telega sources to specific commits, and check its exact tdlib version requirement.
       checkedTelega =
-        let
-          pinned = esuper.telega.overrideAttrs (_: {
-            version = "0.8.999"; # unstable
-            src = self.fetchFromGitHub {
-              owner = "zevlg";
-              repo = "telega.el";
-              rev = "ff06f58364375c96477561f265e3dbf55a8ad231";
-              sha256 = "0bircjqj2zm67zspsy2r76zygvkxq6y65f3bchlhhhj1rr19kalh";
-            };
-          });
+        esuper.telega.overrideAttrs (oldAttrs: {
+          version = "0.8.999"; # unstable
+          src = self.fetchFromGitHub {
+            owner = "zevlg";
+            repo = "telega.el";
+            rev = "ff06f58364375c96477561f265e3dbf55a8ad231";
+            sha256 = "0bircjqj2zm67zspsy2r76zygvkxq6y65f3bchlhhhj1rr19kalh";
+          };
 
-          requiredTdlibFile = self.runCommandNoCC "required-tdlib" { } ''
-            ${self.ripgrep}/bin/rg -o -r '$1' 'tdlib_version=v(.*)$' ${pinned.src}/etc/Dockerfile > $out
+          nativeBuildInputs = oldAttrs.nativeBuildInputs or [ ] ++ [
+            self.buildPackages.ripgrep
+          ];
+
+          postPatch = ''
+            ${oldAttrs.postPatch or ""}
+
+            requiredTdlibVersion="$(rg -o -r '$1' 'tdlib_version=v(.*)$' etc/Dockerfile)"
+
+            if [[ "$requiredTdlibVersion" != "${self.tdlib.version}" ]]; then
+                echo "nixpkgs tdlib version (${self.tdlib.version}) doesn't match expected $requiredTdlibVersion"
+                echo "ping tazjin if you see this message"
+                exit 1
+            fi
           '';
-
-          requiredTdlib = self.lib.strings.trim (builtins.readFile "${requiredTdlibFile}");
-        in
-        assert requiredTdlib == self.tdlib.version; pinned; # ping tazjin if this fails
+        });
     })
   );
 
