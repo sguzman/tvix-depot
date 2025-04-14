@@ -136,7 +136,8 @@ in
 
   programs.adb.enable = true;
 
-  services.thinkfan.enable = true;
+  # weird freezing bugs, is it thinkfan?
+  services.thinkfan.enable = false;
 
   system.stateVersion = "23.05"; # Did you read the comment?
 }
