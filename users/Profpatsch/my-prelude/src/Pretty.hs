@@ -31,7 +31,7 @@ import Language.Haskell.HsColour.ANSI (TerminalType (..))
 import Language.Haskell.HsColour.Colourise
   ( defaultColourPrefs,
   )
-import PossehlAnalyticsPrelude
+import MyPrelude
 import System.Console.ANSI (setSGRCode)
 import System.Console.ANSI.Types
   ( Color (Red),

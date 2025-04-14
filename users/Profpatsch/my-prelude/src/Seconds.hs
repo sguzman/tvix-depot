@@ -7,8 +7,7 @@ import Data.Scientific
 import Data.Time (NominalDiffTime)
 import FieldParser
 import FieldParser qualified as Field
-import GHC.Natural (naturalToInteger)
-import PossehlAnalyticsPrelude
+import MyPrelude
 
 -- | A natural number of seconds.
 newtype Seconds = Seconds {unSeconds :: Natural}

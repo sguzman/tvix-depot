@@ -5,7 +5,7 @@ module Debug where
 import Data.Text qualified as Text
 import Data.Text.IO qualified as Text.IO
 import Debug.Trace as Debug
-import PossehlAnalyticsPrelude
+import MyPrelude
 import Pretty qualified
 
 -- | 'Debug.trace' a showable value when (and only if!) it is evaluated, and pretty print it.

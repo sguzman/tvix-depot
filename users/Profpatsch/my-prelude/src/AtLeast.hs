@@ -8,7 +8,7 @@ import FieldParser (FieldParser)
 import FieldParser qualified as Field
 import GHC.Records (HasField (..))
 import GHC.TypeLits (KnownNat, natVal)
-import PossehlAnalyticsPrelude
+import MyPrelude
   ( Natural,
     Proxy (Proxy),
     fmt,

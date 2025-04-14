@@ -1,7 +1,7 @@
 module RevList where
 
 import Data.Semigroup qualified as Semigroup
-import PossehlAnalyticsPrelude
+import MyPrelude
 
 -- | A reversed list; `:` adds to the end of the list, and '(<>)' is reversed (i.e. @longList <> [oneElement]@ will be O(1) instead of O(n))
 --

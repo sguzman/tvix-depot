@@ -12,8 +12,8 @@ import FieldParser (FieldParser)
 import FieldParser qualified as Field
 import Json qualified
 import Label
+import MyPrelude
 import Parse (Parse, runParse)
-import PossehlAnalyticsPrelude
 
 -- | A Decoder of postgres values. Allows embedding more complex parsers (like a 'Json.ParseT').
 newtype Decoder a = Decoder (PG.RowParser a)

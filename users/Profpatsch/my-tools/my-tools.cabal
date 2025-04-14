@@ -69,6 +69,8 @@ library
     build-depends:
        base >=4.15 && <5
      , my-prelude
+     , pa-label
+     , temporary
      , filepath
      , directory
      , process
@@ -83,3 +85,11 @@ executable copy
       base,
       my-tools
     main-is: Copy.hs
+
+executable qr-code
+    import: common-options
+    hs-source-dirs: exe
+    build-depends:
+      base,
+      my-tools
+    main-is: QrCode.hs

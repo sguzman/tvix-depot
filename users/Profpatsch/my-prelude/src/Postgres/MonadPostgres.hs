@@ -22,7 +22,6 @@ import Data.ByteString qualified as ByteString
 import Data.Error.Tree
 import Data.HashMap.Strict qualified as HashMap
 import Data.Int (Int64)
-import Data.Kind (Type)
 import Data.List qualified as List
 import Data.Pool (Pool)
 import Data.Pool qualified as Pool
@@ -39,10 +38,10 @@ import GHC.IO.Handle (Handle)
 import GHC.Records (getField)
 import Label
 import Language.Haskell.TH.Quote (QuasiQuoter)
+import MyPrelude
 import OpenTelemetry.Trace.Core (NewEvent (newEventName))
 import OpenTelemetry.Trace.Core qualified as Otel hiding (inSpan, inSpan')
 import OpenTelemetry.Trace.Monad qualified as Otel
-import PossehlAnalyticsPrelude
 import Postgres.Decoder
 import Postgres.Decoder qualified as Dec
 import Pretty (showPretty)

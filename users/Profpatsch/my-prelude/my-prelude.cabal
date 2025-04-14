@@ -85,7 +85,6 @@ library
     -- other-extensions:
     build-depends:
        base >=4.15 && <5
-     , pa-prelude
      , pa-label
      , pa-error-tree
      , pa-json

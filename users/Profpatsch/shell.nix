@@ -94,6 +94,13 @@ pkgs.mkShell {
 
   # DECLIB_MASTODON_ACCESS_TOKEN read from `pass` in .envrc.
 
+  QR_CODE_TOOLS = builtins.toJSON
+    {
+      qrencode = "${pkgs.qrencode}/bin/qrencode";
+      gtkdialog = "${pkgs.gtkdialog}/bin/gtkdialog";
+    };
+
+
   RUSTC_WRAPPER =
     let
       wrapperArgFile = libs: pkgs.writeText "rustc-wrapper-args"

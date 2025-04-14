@@ -5,6 +5,8 @@ module MyTools where
 import Control.Exception (IOException)
 import Control.Exception.Base (try)
 import Data.List qualified as List
+import GHC.IO.Handle (hClose)
+import Label
 import MyLabel
 import MyPrelude
 import Options.Applicative.Builder.Completer (requote)
@@ -15,7 +17,9 @@ import System.Directory qualified as Dir
 import System.Environment qualified
 import System.FilePath.Posix ((</>))
 import System.FilePath.Posix qualified as File
+import System.IO.Temp (withSystemTempFile)
 import System.Process qualified as Proc
+import Tool
 
 copyMain :: IO ()
 copyMain = do
@@ -24,7 +28,7 @@ copyMain = do
       "latest"
       "copy"
       "Various ways of copying files"
-      (Opts.flag () () (Opts.long "some-flag"))
+      (pure ())
       ( do
           Opts.addCommand
             "template"
@@ -87,3 +91,48 @@ copyAsTemplate opts = do
   assertMsg (not targetExists) $ [fmt|Target file already exists: {finalPath}|]
   Dir.copyFile canon finalPath
   putStrLn finalPath
+
+qrCodeMain :: IO ()
+qrCodeMain = do
+  tools <- readToolsJson (lbl #toolsEnvVar "QR_CODE_TOOLS") $ do
+    qrencode <- readTool "qrencode"
+    gtkdialog <- readTool "gtkdialog"
+    pure $ t2 #qrencode qrencode #gtkdialog gtkdialog
+
+  ((), run) <-
+    simpleOptions
+      "latest"
+      "qr-code"
+      "Tooling to show and read QR codes"
+      (pure ())
+      ( do
+          Opts.addCommand
+            "show"
+            "Show the string given as argument as a QR code"
+            ( \qrText -> do
+                showQrCode tools qrText
+            )
+            ( do
+                Opts.strArgument (Opts.metavar "QR_TEXT")
+            )
+      )
+  run
+
+type QrTools = T2 "qrencode" Tool "gtkdialog" Tool
+
+showQrCode :: QrTools -> Text -> IO ()
+showQrCode tools qrText = do
+  withSystemTempFile "qrencode.png" $ \tmpFile tmpHandle -> do
+    hClose tmpHandle
+    let qrencodeAgs = ["-s", "8", "-o", tmpFile, "-t", "PNG", "--", qrText & textToString]
+    Proc.callProcess tools.qrencode.toolPath qrencodeAgs
+    putStderrLn [fmt|showing file {tmpFile}|]
+    let dialog :: String =
+          [fmt|<vbox>
+  <pixmap>
+    <input file>{tmpFile}</input>
+  </pixmap>
+</vbox>
+|]
+    _ <- Proc.readProcess tools.gtkdialog.toolPath ["--stdin"] dialog
+    pure ()

@@ -25,7 +25,7 @@ import Data.Text.Lazy.Builder qualified as Text.Builder
 import Data.Time qualified as Time
 import Data.Time.Format.ISO8601 qualified as ISO8601
 import GHC.TypeLits (KnownSymbol, Symbol, symbolVal)
-import PossehlAnalyticsPrelude
+import MyPrelude
 import Pretty (hscolour')
 
 -- | A JSON encoder.

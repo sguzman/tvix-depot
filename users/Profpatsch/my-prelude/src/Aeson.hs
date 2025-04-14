@@ -1,7 +1,7 @@
+{-# LANGUAGE GHC2021 #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
-{-# LANGUAGE GHC2021 #-}
 {-# LANGUAGE KindSignatures #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
@@ -17,7 +17,7 @@ import Data.Error.Tree
 import Data.Maybe (catMaybes)
 import Data.Vector qualified as Vector
 import Label
-import PossehlAnalyticsPrelude
+import MyPrelude
 import Test.Hspec (describe, it, shouldBe)
 import Test.Hspec qualified as Hspec
 
@@ -44,7 +44,7 @@ parseErrorTree contextMsg errs =
 -- @@
 keyLabel ::
   forall label err m a.
-  Monad m =>
+  (Monad m) =>
   Text ->
   Json.ParseT err m a ->
   Json.ParseT err m (Label label a)
@@ -61,7 +61,7 @@ keyLabel = do
 -- @@
 keyLabel' ::
   forall label err m a.
-  Monad m =>
+  (Monad m) =>
   Proxy label ->
   Text ->
   Json.ParseT err m a ->
@@ -80,7 +80,7 @@ keyLabel' Proxy key parser = label @label <$> Json.key key parser
 -- @@
 keyLabelMay ::
   forall label err m a.
-  Monad m =>
+  (Monad m) =>
   Text ->
   Json.ParseT err m a ->
   Json.ParseT err m (Label label (Maybe a))
@@ -97,7 +97,7 @@ keyLabelMay = do
 -- @@
 keyLabelMay' ::
   forall label err m a.
-  Monad m =>
+  (Monad m) =>
   Proxy label ->
   Text ->
   Json.ParseT err m a ->
@@ -110,7 +110,7 @@ keyLabelMay' Proxy key parser = label @label <$> Json.keyMay key parser
 -- The first key is the most up-to-date version of a key, the others are for backward-compatibility.
 --
 -- If a key (new or old) exists, the inner parser will always be executed for that key.
-keyRenamed :: Monad m => NonEmpty Text -> Json.ParseT err m a -> Json.ParseT err m a
+keyRenamed :: (Monad m) => NonEmpty Text -> Json.ParseT err m a -> Json.ParseT err m a
 keyRenamed (newKey :| oldKeys) inner =
   keyRenamedTryOldKeys oldKeys inner >>= \case
     Nothing -> Json.key newKey inner
@@ -122,14 +122,14 @@ keyRenamed (newKey :| oldKeys) inner =
 -- The first key is the most up-to-date version of a key, the others are for backward-compatibility.
 --
 -- If a key (new or old) exists, the inner parser will always be executed for that key.
-keyRenamedMay :: Monad m => NonEmpty Text -> Json.ParseT err m a -> Json.ParseT err m (Maybe a)
+keyRenamedMay :: (Monad m) => NonEmpty Text -> Json.ParseT err m a -> Json.ParseT err m (Maybe a)
 keyRenamedMay (newKey :| oldKeys) inner =
   keyRenamedTryOldKeys oldKeys inner >>= \case
     Nothing -> Json.keyMay newKey inner
     Just parse -> Just <$> parse
 
 -- | Helper function for 'keyRenamed' and 'keyRenamedMay' that returns the parser for the first old key that exists, if any.
-keyRenamedTryOldKeys :: Monad m => [Text] -> Json.ParseT err m a -> Json.ParseT err m (Maybe (Json.ParseT err m a))
+keyRenamedTryOldKeys :: (Monad m) => [Text] -> Json.ParseT err m a -> Json.ParseT err m (Maybe (Json.ParseT err m a))
 keyRenamedTryOldKeys oldKeys inner = do
   oldKeys & traverse tryOld <&> catMaybes <&> nonEmpty <&> \case
     Nothing -> Nothing
