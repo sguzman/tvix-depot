@@ -4,8 +4,8 @@ let
   protoSrc = pkgs.fetchFromGitHub {
     owner = "yandex-cloud";
     repo = "cloudapi";
-    rev = "b4383be5ebe360bd946e49c8eaf647a73e9c44c0";
-    sha256 = "0z4jyw2cylvyrq5ja8pcaqnlf6lf6ximj85hgjag6ckawayk1rzx";
+    rev = "44e02f6eeed8fe0703023db80468dbaa320f2a7a";
+    sha256 = "1bi31h3x4mp5i92dpz81fck2cway19kiyn5rdazj02gm374cskmg";
   };
 in
 pkgs.rustPlatform.buildRustPackage rec {

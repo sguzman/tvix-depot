@@ -2,7 +2,7 @@
 name = "yandex-cloud"
 description = "Generated gRPC clients for the Yandex Cloud API"
 license = "MIT"
-version = "2023.9.4"
+version = "2025.4.14"
 edition = "2021"
 homepage = "https://code.tvl.fyi/tree/ops/yandex-cloud-rs"
 repository = "https://code.tvl.fyi/depot.git:/ops/yandex-cloud-rs.git"
