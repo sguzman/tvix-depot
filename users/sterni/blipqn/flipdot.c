@@ -82,7 +82,11 @@ int8_t flipdot_send(struct flipdot *flipdot, uint8_t *bitmap,
                         flipdot->addrs->ai_addr, flipdot->addrs->ai_addrlen);
 
   if (FLIPDOT_DEBUG) {
-    fprintf(stderr, "flipdot_send(): sent %ld bytes\n", sent);
+    if(sent == -1) {
+      perror("flipdot_send(): failed to send");
+    } else {
+      fprintf(stderr, "flipdot_send(): sent %ld bytes\n", sent);
+    }
   }
 
   return (sent == (ssize_t)bitmap_len);
