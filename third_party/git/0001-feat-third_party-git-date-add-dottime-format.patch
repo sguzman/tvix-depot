@@ -14,17 +14,17 @@ This is implemented as a new format because the timestamp needs to be
 rendered both as UTC and including the offset, an implementation using
 a strftime formatting string is not sufficient.
 ---
- Documentation/rev-list-options.txt  |  3 +++
+ Documentation/rev-list-options.adoc |  3 +++
  builtin/blame.c                     |  3 +++
  date.c                              | 17 +++++++++++++++++
  date.h                              |  3 ++-
  t/t0006-date.sh                     |  2 ++
  5 files changed, 27 insertions(+), 1 deletion(-)
 
-diff --git a/Documentation/rev-list-options.txt b/Documentation/rev-list-options.txt
+diff --git a/Documentation/rev-list-options.adoc b/Documentation/rev-list-options.adoc
 index 785c0786e0..441273bca4 100644
---- a/Documentation/rev-list-options.txt
-+++ b/Documentation/rev-list-options.txt
+--- a/Documentation/rev-list-options.adoc
++++ b/Documentation/rev-list-options.adoc
 @@ -1133,6 +1133,9 @@ omitted.
  1970).  As with `--raw`, this is always in UTC and therefore `-local`
  has no effect.
