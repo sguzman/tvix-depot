@@ -102,7 +102,9 @@ let
 
       ## Where did all these people come from?
 
-      It's pretty straightforward. Feel free to click on people, too.
+      It's pretty straightforward. Feel free to click on people, too. We
+      aggregate people's blogs and other feeds on [Planet
+      TVL](https://planet.tvl.fyi).
 
       <div class="tvl-graph-container">
         <!--
