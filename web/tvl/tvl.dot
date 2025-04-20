@@ -42,6 +42,7 @@ digraph tvl {
     seven [href="https://open.spotify.com/user/so7"];
     sterni [href="https://sterni.lv/"];
     tazjin [href="https://tazj.in/"];
+    thk [href="https://blog.koch.ro"];
     wpcarro [href="https://wpcarro.dev/"];
     vova [href="https://github.com/vkryachko"];
     yuuko;
@@ -83,6 +84,7 @@ digraph tvl {
     unspecific -> tazjin;
     edef -> tazjin;
     ezemtsov -> tazjin;
+    thk -> tazjin;
 
     // via nix
     adisbladis -> nix;
