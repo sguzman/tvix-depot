@@ -91,6 +91,7 @@ locals {
     "cs",
     "deploys", # TODO: unsupported (b/437)
     "grep",
+    "planet",
     "status",
   ]
 
