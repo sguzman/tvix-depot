@@ -32,7 +32,7 @@ let
     ];
   };
 in
-pkgs.writeShellScriptBin "generate-planet" ''
+pkgs.writeShellScript "generate-planet" ''
   cp -f ${depot.web.planet-mars.src}/planet.css ${out_dir}
   cp -f ${depot.web.tvl.logo.pastelRainbow} ${out_dir}/logo.svg
   ${depot.web.planet-mars}/bin/planet-mars -c ${config}

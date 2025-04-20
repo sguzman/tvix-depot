@@ -22,6 +22,7 @@ in
     (mod "owothia.nix")
     (mod "panettone.nix")
     (mod "paroxysm.nix")
+    (mod "planet.nix")
     (mod "restic.nix")
     (mod "smtprelay.nix")
     (mod "teleirc.nix")
@@ -36,6 +37,7 @@ in
     (mod "www/code.tvl.fyi.nix")
     (mod "www/cs.tvl.fyi.nix")
     (mod "www/grep.tvl.fyi.nix")
+    (mod "www/planet.tvl.fyi.nix")
     (mod "www/self-cache.tvl.fyi.nix")
     (mod "www/self-redirect.nix")
     (mod "www/status.tvl.su.nix")
@@ -437,6 +439,9 @@ in
 
     # Run autosubmit bot for Gerrit
     gerrit-autosubmit.enable = true;
+
+    # Run Planet TVL (feed aggregator)
+    planet.enable = true;
   };
 
   # Start a ZNC instance which bounces for tvlbot and owothia.
