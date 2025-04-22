@@ -97,7 +97,7 @@ pkgs.mkShell {
   QR_CODE_TOOLS = builtins.toJSON
     {
       qrencode = "${pkgs.qrencode}/bin/qrencode";
-      gtkdialog = "${pkgs.gtkdialog}/bin/gtkdialog";
+      gtkdialog = "${depot.users.Profpatsch.gtkdialog}/bin/gtkdialog";
     };
 
 
