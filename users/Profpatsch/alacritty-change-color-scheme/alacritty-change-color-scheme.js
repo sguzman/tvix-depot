@@ -702,23 +702,25 @@ class Tracer {
     batch.on('end-span', onEndSpan);
 
     let errorCounter = 0;
-    async function batchTimeout() {
-      const BATCH_TIMEOUT = 100;
-      try {
-        await setTimeout(BATCH_TIMEOUT);
-        await sendBatch();
-      } catch (e) {
-        errorCounter++;
-        throw e;
-      } finally {
-        if (errorCounter > 5) {
-          console.warn('Too many errors, stopping batchTimeout');
-          throw new Error('Too many errors, had to stop batchTimeout');
+    (async () => {
+      while (true) {
+        const BATCH_TIMEOUT = 100;
+        try {
+          await setTimeout(BATCH_TIMEOUT);
+          await sendBatch();
+        } catch (e) {
+          errorCounter++;
+          throw e;
+        } finally {
+          if (errorCounter > 5) {
+            console.warn('Too many errors, stopping batchTimeout');
+            throw new Error('Too many errors, had to stop batchTimeout');
+          }
+          await setTimeout(BATCH_TIMEOUT);
         }
-        await setTimeout(BATCH_TIMEOUT).then(batchTimeout);
       }
-    }
-    batchTimeout();
+    })();
+
     /** @param {StartSpan} spanData */
     function startSpan(spanData) {
       batch.emit('new-span', spanData);
