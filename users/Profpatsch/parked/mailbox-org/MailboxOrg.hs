@@ -1,7 +1,7 @@
+{-# LANGUAGE GHC2021 #-}
 {-# LANGUAGE ApplicativeDo #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DerivingVia #-}
-{-# LANGUAGE GHC2021 #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
@@ -13,7 +13,7 @@
 
 module Main where
 
-import Aeson (parseErrorTree)
+import Aeson (jsonParseErrorToErrorTree)
 import AesonQQ (aesonQQ)
 import ArglibNetencode
 import Control.Exception (try)
@@ -24,7 +24,6 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString qualified as ByteString
 import Data.ByteString.Lazy qualified as Lazy
 import Data.Char qualified as Char
-import "pa-error-tree" Data.Error.Tree
 import Data.Functor.Compose
 import Data.List qualified as List
 import Data.Map.Strict qualified as Map
@@ -45,6 +44,7 @@ import System.FilePath ((</>))
 import System.Process.Typed qualified as Process
 import System.Random qualified as Random
 import System.Random.Stateful qualified as Random
+import "pa-error-tree" Data.Error.Tree
 import Prelude hiding (log)
 
 secret :: Tools -> IO (T2 "email" ByteString "password" ByteString)
@@ -71,7 +71,7 @@ data Tools = Tools
 newtype Tool = Tool {unTool :: FilePath}
   deriving stock (Show)
 
-parseTools :: Applicative m => (Text -> m (Either Error Tool)) -> m (Either ErrorTree Tools)
+parseTools :: (Applicative m) => (Text -> m (Either Error Tool)) -> m (Either ErrorTree Tools)
 parseTools getTool = do
   let parser =
         ( do
@@ -186,7 +186,7 @@ simpleRule dat = do
     ]
   }|]
   where
-    enc :: forall a. Json.ToJSON a => a -> Lazy.ByteString
+    enc :: forall a. (Json.ToJSON a) => a -> Lazy.ByteString
     enc val = val & Json.toJSON & Json.encode
 
 applyFilters :: Session -> IO ()
@@ -277,15 +277,15 @@ mailfilter session action opts parser body = do
   req
     & httpJSON [fmt|Cannot parse result for {req & prettyRequestShort}|] parser
     >>= okOrDie
-    -- >>= (\resp -> printPretty resp >> pure resp)
-    <&> Client.responseBody
+      -- >>= (\resp -> printPretty resp >> pure resp)
+      <&> Client.responseBody
   where
     prettyRequestShort :: Client.Request -> Text
     prettyRequestShort req = [fmt|request {req & Client.method}: {req & Client.host}{req & Client.path}{req & Client.queryString}|]
 
 -- | Given a goal and the actual state, return which elements to delete, update and create.
 declarativeUpdate ::
-  Ord k =>
+  (Ord k) =>
   -- | goal map
   Map k a ->
   -- | actual map
@@ -325,7 +325,7 @@ httpJSON errMsg parser req = do
           val & Json.parseValue parser & \case
             Left errs ->
               errs
-                & parseErrorTree errMsg
+                & jsonParseErrorToErrorTree errMsg
                 & diePanic'
             Right a -> pure a
       )
@@ -338,7 +338,7 @@ data Dat label orig parsed = Dat
 
 asDat ::
   forall label err m a.
-  Monad m =>
+  (Monad m) =>
   Json.ParseT err m a ->
   Json.ParseT err m (Dat label Json.Object a)
 asDat parser = do
@@ -379,8 +379,8 @@ login dat = do
         ]
   Client.httpNoBody req
     >>= okOrDie
-    <&> Client.responseCookieJar
-    <&> Session
+      <&> Client.responseCookieJar
+      <&> Session
   where
     -- For some reason they want the client to pass a random string
     -- which is used for the session?‽!?
@@ -392,7 +392,7 @@ login dat = do
         & replicateM len
         <&> map (\index -> chars !! index)
 
-okOrDie :: Show a => Client.Response a -> IO (Client.Response a)
+okOrDie :: (Show a) => Client.Response a -> IO (Client.Response a)
 okOrDie resp =
   case resp & Client.getResponseStatusCode of
     200 -> pure resp
@@ -450,9 +450,9 @@ checkInPath name = do
   Env.lookupEnv "PATH"
     <&> annotate "No PATH set"
     >>= orDo diePanic'
-    <&> stringToText
-    <&> Text.split (== ':')
-    <&> filter (/= "")
+      <&> stringToText
+      <&> Text.split (== ':')
+      <&> filter (/= "")
     >>= traverse
       ( \p ->
           File.getPermissions ((textToString p) </> (textToString name))
@@ -462,9 +462,9 @@ checkInPath name = do
               Left _ioError -> pure False
               Right isExe -> pure isExe
       )
-    <&> or
+      <&> or
 
-orDo :: Applicative f => (t -> f a) -> Either t a -> f a
+orDo :: (Applicative f) => (t -> f a) -> Either t a -> f a
 orDo f = \case
   Left e -> f e
   Right a -> pure a

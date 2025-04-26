@@ -156,7 +156,7 @@ json parser = Decoder $ PG.fieldWith $ \field bytes -> do
       PG.returnError
         PG.ConversionFailed
         field
-        (err & Json.parseErrorTree "Cannot decode jsonb column" & prettyErrorTree & textToString)
+        (err & Json.jsonParseErrorToErrorTree "Cannot decode jsonb column" & prettyErrorTree & textToString)
     Right a -> pure a
 
 -- | Parse fields out of a nullable json value returned from the database.
@@ -183,5 +183,5 @@ jsonMay parser = Decoder $ PG.fieldWith $ \field bytes -> do
       PG.returnError
         PG.ConversionFailed
         field
-        (err & Json.parseErrorTree "Cannot decode jsonb column" & prettyErrorTree & textToString)
+        (err & Json.jsonParseErrorToErrorTree "Cannot decode jsonb column" & prettyErrorTree & textToString)
     Just (Right a) -> pure (Just a)

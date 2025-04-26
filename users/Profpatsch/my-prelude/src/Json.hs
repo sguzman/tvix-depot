@@ -60,14 +60,14 @@ toParseJSONErrorTree = Json.toAesonParser prettyErrorTree
 parseJsonValue :: Json.ParseT ErrorTree Identity a -> Parse Value a
 parseJsonValue inner = Parse.mkParseNoContext $ \val ->
   case Json.parseValue inner val of
-    Left err -> Left $ err & parseErrorTree [fmt|Cannot parse json value|]
+    Left err -> Left $ err & jsonParseErrorToErrorTree [fmt|Cannot parse json value|]
     Right a -> Right a
 
 -- | Convert a 'Json.ParseError' to a corresponding 'ErrorTree'
 --
 -- TODO: build a different version of 'Json.displayError' so that we can nest 'ErrorTree' as well
-parseErrorTree :: Error -> Json.ParseError ErrorTree -> ErrorTree
-parseErrorTree contextMsg errs =
+jsonParseErrorToErrorTree :: Error -> Json.ParseError ErrorTree -> ErrorTree
+jsonParseErrorToErrorTree contextMsg errs =
   errs
     & Json.displayError prettyErrorTree
     & Text.intercalate "\n"
@@ -89,8 +89,8 @@ parseErrorTree contextMsg errs =
 -- version of the value at the path where the error occurred.
 --
 -- This version shows some of the value at the path where the error occurred.
-parseErrorTreeValCtx :: Json.Value -> Json.ParseError ErrorTree -> T2 "errorMessage" Enc "valueAtErrorPath" (Maybe Json.Value)
-parseErrorTreeValCtx origValue errs = do
+jsonParseErrorToErrorTreeValCtx :: Json.Value -> Json.ParseError ErrorTree -> T2 "errorMessage" Enc "valueAtErrorPath" (Maybe Json.Value)
+jsonParseErrorToErrorTreeValCtx origValue errs = do
   let ctxPath = case errs of
         Json.BadSchema path _spec -> Just path
         _ -> Nothing

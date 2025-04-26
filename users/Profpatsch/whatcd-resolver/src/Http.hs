@@ -172,7 +172,7 @@ httpJson opts parser req = inSpan' "HTTP Request (JSON)" $ \span -> do
       let res = Json.parseValue parser val
       case res of
         Left e -> do
-          let err = Json.parseErrorTreeValCtx val e
+          let err = Json.jsonParseErrorToErrorTreeValCtx val e
           appThrow
             span
             ( AppExceptionEnc $

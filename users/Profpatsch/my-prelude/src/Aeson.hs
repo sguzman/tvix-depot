@@ -22,8 +22,8 @@ import Test.Hspec (describe, it, shouldBe)
 import Test.Hspec qualified as Hspec
 
 -- | Convert a 'Json.ParseError' to a corresponding 'ErrorTree'
-parseErrorTree :: Error -> Json.ParseError Error -> ErrorTree
-parseErrorTree contextMsg errs =
+jsonParseErrorToErrorTree :: Error -> Json.ParseError Error -> ErrorTree
+jsonParseErrorToErrorTree contextMsg errs =
   errs
     & Json.displayError prettyError
     <&> newError

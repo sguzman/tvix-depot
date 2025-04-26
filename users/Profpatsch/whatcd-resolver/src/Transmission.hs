@@ -302,7 +302,7 @@ doTransmissionRequest span dat (req, parser) = do
                   (Field.toJsonParser (Field.jsonNumber >>> Field.boundedScientificIntegral "tag too long"))
               pure TransmissionResponse {..}
           )
-        & first (Json.parseErrorTree "Cannot parse transmission RPC response")
+        & first (Json.jsonParseErrorToErrorTree "Cannot parse transmission RPC response")
         & \case
           Right a -> pure a
           Left err -> do

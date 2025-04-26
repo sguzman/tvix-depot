@@ -64,7 +64,7 @@ readToolsJson env toolParser =
         & stringToBytesUtf8
         & toLazyBytes
         & Json.parse (Json.eachInObject Json.asString)
-        & first (Json.parseErrorTree [fmt|Could not parse json object in {env.toolsEnvVar}|])
+        & first (Json.jsonParseErrorToErrorTree [fmt|Could not parse json object in {env.toolsEnvVar}|])
         & orFail
         & thenValidateM (\tools -> toolParser.unToolParser $ JsonEnv (tools & Map.fromList))
         <&> first (nestedMultiError [fmt|Could not find all tools in {env.toolsEnvVar}|])
