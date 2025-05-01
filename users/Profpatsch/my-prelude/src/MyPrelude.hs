@@ -137,6 +137,7 @@ module MyPrelude
     mconcat,
     ifTrue,
     ifExists,
+    guarded,
     sintersperse,
     mintersperse,
     Void,
@@ -181,7 +182,7 @@ module MyPrelude
   )
 where
 
-import Control.Applicative ((<|>))
+import Control.Applicative (Alternative (empty), (<|>))
 import Control.Category (Category, (>>>))
 import Control.Category qualified as Category
 import Control.Foldl.NonEmpty qualified as Foldl1
@@ -888,6 +889,13 @@ ifTrue pred' m = if pred' then m else mempty
 -- Sum {getSum = 6}
 ifExists :: (Monoid (f b), Applicative f) => (a -> b) -> Maybe a -> f b
 ifExists f m = m & foldMap @Maybe (pure . f)
+
+-- | If the boolean is true, return the value wrapped in `pure`, else return `empty`.
+--
+-- This is useful for functions like mapMaybe where the usual pattern is `if pred then Just a else Nothing`.
+-- Now you can say @mapMaybe (\(k, v) -> v & guarded (k == "foo"))@.
+guarded :: (Alternative m) => Bool -> a -> m a
+guarded pred' a = if pred' then pure a else empty
 
 -- | Intersperse a monoidal value between each element of a list.
 --

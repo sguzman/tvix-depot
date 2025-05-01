@@ -29,7 +29,6 @@ import Data.Time.Format qualified as Time.Format
 import Debug.Trace
 import FieldParser (FieldParser' (..))
 import FieldParser qualified as Field
-import FieldParser qualified as Parse
 import GHC.Stack qualified
 import IHP.HSX.QQ (hsx)
 import Label
@@ -326,11 +325,15 @@ readOpenlabWikiCalendar =
       ( \calendarEntry -> do
           let getAttr attrName = mkParsePushContext attrName $
                 \as -> as & List.lookup (attrName & textToBytesUtf8) & annotate [fmt|Missing span attribute {attrName}|]
+          let getAttrs attrName = mkParsePushContext attrName $
+                \as -> as & mapMaybe (\(k, v) -> v & guarded (textToBytesUtf8 attrName == k)) & pure
 
           let attrs = Parse.name "<span> attributes" $ do
                 dataSince <- getAttr "data-since" >>> Parse.fieldParser (Field.utf8 >>> Field.hyphenatedDay)
                 dataStableId <- getAttr "data-stable-id" >>> Parse.fieldParser Field.utf8
-                pure (t2 #since dataSince #stableId dataStableId)
+                dataAdditional <- getAttrs "data-additional" >>> Parse.multiple (Parse.fieldParser (Field.utf8 >>> Field.hyphenatedDay))
+                dataExcept <- getAttrs "data-except" >>> Parse.multiple (Parse.fieldParser (Field.utf8 >>> Field.hyphenatedDay))
+                pure (t3 #since dataSince #stableId dataStableId #excepts (t2 #additional dataAdditional #excepts dataExcept))
 
           let dateSpec = Parse.name "<span> date spec" $ Parse.withFrom $ \spec ->
                 Parse.fieldParser $ attoparsecBytes' [fmt|error parsing dateSpec from: {spec & bytesToTextUtf8Lenient}|] parseDateSpec
@@ -350,14 +353,16 @@ readOpenlabWikiCalendar =
                 span <- Parse.name "datespec <span>" $ do
                   attrs' <- lmap (.attrsSet) attrs
                   dateSpec' <- lmap (.spanText) dateSpec
-                  pure $ t3 #since attrs'.since #stableId attrs'.stableId #dateSpec dateSpec'
+                  pure $ t2 #attrs attrs' #dateSpec dateSpec'
                 heading <- lmap (.sectionTags) $ Parse.name "section heading" headerText
                 body <- lmap (.sectionTags) Cat.id <&> skipTag
                 pure $
                   OpenlabWikiCalendarIcal
-                    { since = span.since,
-                      stableId = span.stableId,
+                    { since = span.attrs.since,
+                      stableId = span.attrs.stableId,
                       dateSpec = span.dateSpec,
+                      additional = span.attrs.excepts.additional,
+                      excepts = span.attrs.excepts.excepts,
                       heading,
                       body
                     }
@@ -679,7 +684,7 @@ testParseDateSpec = do
           "Mo 15:00"
         ]
   for_ specs $ \dateSpec -> do
-    let result = Parse.runFieldParser (attoparsecBytes' [fmt|error parsing dateSpec from: {dateSpec & bytesToTextUtf8Lenient}|] parseDateSpec) dateSpec
+    let result = Field.runFieldParser (attoparsecBytes' [fmt|error parsing dateSpec from: {dateSpec & bytesToTextUtf8Lenient}|] parseDateSpec) dateSpec
     print result
 
 -- | Turn Attoparsec parser into FieldParser, and keep the attoparsec error message.
@@ -695,6 +700,8 @@ data OpenlabWikiCalendarIcal = OpenlabWikiCalendarIcal
   { since :: Time.Day,
     stableId :: Text,
     dateSpec :: DateSpec,
+    excepts :: [Time.Day],
+    additional :: [Time.Day],
     heading :: Text,
     body :: [Soup.Tag ByteString]
   }
@@ -711,36 +718,67 @@ END:VCALENDAR
   where
     icalEvents =
       dat
-        <&> icalEvent
+        & concatMap icalEvent
         & Text.intercalate "\n"
-    icalEvent (d :: OpenlabWikiCalendarIcal) = mkIcalEvent $ do
-      let starttime = case d.dateSpec.startTime of
-            StartTimeEndTime (start, _) -> mkIcalDateTime d.since start
-            StartTimeEoD start -> mkIcalDateTime d.since start
-      let endtime = case d.dateSpec.startTime of
-            StartTimeEndTime (_, end) -> mkIcalDateTime d.since end
-            StartTimeEoD _ -> mkIcalDateTime d.since (HhMm {hour = 23, minute = 59})
+    icalEvent (d :: OpenlabWikiCalendarIcal) = do
+      let mkStarttime day = case d.dateSpec.startTime of
+            StartTimeEndTime (start, _) -> mkIcalDateTime day start
+            StartTimeEoD start -> mkIcalDateTime day start
+      let mkEndtime day = case d.dateSpec.startTime of
+            StartTimeEndTime (_, end) -> mkIcalDateTime day end
+            StartTimeEoD _ -> mkIcalDateTime day (HhMm {hour = 23, minute = 59})
       let since = d.since & Time.showGregorian
       let rrule = case d.dateSpec.offset of
             -- every week per month
-            Nothing -> [fmt|FREQ=WEEKLY;BYDAY={d.dateSpec.weekday & Text.toUpper}|]
+            Nothing -> Just [fmt|FREQ=WEEKLY;BYDAY={d.dateSpec.weekday & Text.toUpper}|]
             -- once per month on the offset week
-            Just offset -> [fmt|FREQ=MONTHLY;BYDAY={d.dateSpec.weekday & Text.toUpper};BYSETPOS={offset & buildText intDecimalT}|]
-      IcalEvent
-        { summary = d.heading,
-          -- We create a unique recurring event for the combination of identifier & since date
-          uid = [fmt|{d.stableId :: Text}-since-{since}|],
-          descriptionText = d.body & Soup.innerText & bytesToTextUtf8Lenient,
-          descriptionHtml =
+            Just offset -> Just [fmt|FREQ=MONTHLY;BYDAY={d.dateSpec.weekday & Text.toUpper};BYSETPOS={offset & buildText intDecimalT}|]
+
+      let summary = d.heading
+      -- We create a unique recurring event for the combination of identifier & since date
+      let uid = [fmt|{d.stableId :: Text}-since-{since}|]
+      let descriptionText = d.body & Soup.innerText & bytesToTextUtf8Lenient
+      let descriptionHtml =
             d.body
               & Soup.renderTags
-              & bytesToTextUtf8Lenient,
-          -- we use a DTSTAMP that corresponds to midnight of `since`, so clients should update if that changes? Although our UID also includes `since`, so unsure.
-          dtstamp = mkIcalDateTime d.since HhMm {hour = 0, minute = 0},
-          starttime,
-          endtime,
-          rrule
-        }
+              & bytesToTextUtf8Lenient
+      let mkDtstamp day = mkIcalDateTime day hhMmZero
+
+      mkIcalEvent
+        <$> concat
+          [ pure $
+              IcalEvent
+                { summary,
+                  uid,
+                  descriptionText,
+                  descriptionHtml,
+                  -- we use a DTSTAMP that corresponds to midnight of `since`, so clients should update if that changes? Although our UID also includes `since`, so unsure.
+                  dtstamp = mkDtstamp d.since,
+                  starttime = mkStarttime d.since,
+                  recurrenceId = Nothing,
+                  endtime = mkEndtime d.since,
+                  rrule,
+                  -- here we remove events in the chain that should not happen (has to be the exact start date & time of each event, so we use mkStarttime)
+                  excepts = d.excepts <&> \e -> mkStarttime e
+                },
+            -- for each additional event we want to add to the chain, add a single event that references the original
+            d.additional
+              <&> \day ->
+                IcalEvent
+                  { summary,
+                    -- same uid as the event chain
+                    uid,
+                    descriptionText,
+                    descriptionHtml,
+                    dtstamp = mkDtstamp day,
+                    starttime = mkStarttime day,
+                    -- \| We set the recurrence to the starttime of the original event
+                    recurrenceId = Just (mkStarttime d.since),
+                    endtime = mkEndtime day,
+                    rrule = Nothing,
+                    excepts = []
+                  }
+          ]
 
 -- | An hour/minute timestamp
 data HhMm = HhMm
@@ -748,6 +786,9 @@ data HhMm = HhMm
     minute :: Natural
   }
   deriving stock (Show, Eq)
+
+hhMmZero :: HhMm
+hhMmZero = HhMm {hour = 0, minute = 0}
 
 -- | Create an iCal date time in the format @yyyymmddThhmmss@
 mkIcalDateTime :: Time.Day -> HhMm -> Text
@@ -782,7 +823,7 @@ NAME:Openlab Augsburg Wiederkehrende Events
 X-WR-CALNAME:Openlab Augsburg Wiederkehrende Events
 CALSCALE:GREGORIAN
 X-WR-TIMEZONE:Europe/Berlin
-X-PUBLISHED-TTL:P1D
+X-PUBLISHED-TTL:P1H
 BEGIN:VTIMEZONE
 TZID:Europe/Berlin
 X-LIC-LOCATION:Europe/Berlin
@@ -810,8 +851,13 @@ data IcalEvent = IcalEvent
     descriptionHtml :: Text,
     dtstamp :: Text,
     starttime :: Text,
+    -- | If this event is an override to a recurring event, this is the original start-time of the event in the series, see https://icalendar.org/iCalendar-RFC-5545/3-8-4-4-recurrence-id.html
+    recurrenceId :: Maybe Text,
     endtime :: Text,
-    rrule :: Text
+    -- | if the event should repeat, and how
+    rrule :: Maybe Text,
+    -- | Dates when the (recurring) event should not happen
+    excepts :: [Text]
   }
   deriving stock (Show, Eq)
 
@@ -835,8 +881,10 @@ exampleIcalEvent =
         descriptionHtml = "<p>Final deadline for project submission",
         dtstamp = "20240105T000000",
         starttime = "20240105T235900",
+        recurrenceId = Nothing,
         endtime = "20240106T000000",
-        rrule = "FREQ=MONTHLY;BYMONTHDAY=5"
+        rrule = Just "FREQ=MONTHLY;BYMONTHDAY=5",
+        excepts = []
       }
 
 -- | Create an iCal event from the given data.
@@ -851,8 +899,16 @@ DTSTAMP:{dat.dtstamp :: Text}
 DTSTART;TZID=Europe/Berlin:{dat.starttime :: Text}
 DTEND;TZID=Europe/Berlin:{dat.endtime :: Text}
 DESCRIPTION:{escapeIcalText dat.descriptionText :: Text}
-RRULE:{dat.rrule :: Text}
+{optionalRules :: Text }
 END:VEVENT|]
+  where
+    optionalRules =
+      mintersperse ("\n" :: Text) $
+        join $
+          [ dat.rrule & ifExists (\rrule -> [fmt|RRULE:{rrule :: Text}|] :: Text),
+            dat.excepts <&> \e -> [fmt|EXDATE;TZID=Europe/Berlin:{e :: Text}|],
+            dat.recurrenceId & ifExists (\recId -> [fmt|RECURRENCE-ID;TZID=Europe/Berlin:{recId :: Text}|])
+          ]
 
 -- X-ALT-DESC:{escapeIcalText dat.descriptionHtml :: Text}
 
