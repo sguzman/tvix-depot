@@ -29,6 +29,7 @@ in
     (mod "tvl-buildkite.nix")
     (mod "tvl-slapd/default.nix")
     (mod "tvl-users.nix")
+    (mod "vmangos.nix")
     (mod "www/auth.tvl.fyi.nix")
     (mod "www/b.tvl.fyi.nix")
     (mod "www/cache.tvl.fyi.nix")
@@ -247,7 +248,14 @@ in
       "8.8.4.4"
     ];
 
-    firewall.allowedTCPPorts = [ 22 80 443 29418 ];
+    firewall.allowedTCPPorts = [
+      22
+      80
+      443
+      29418 # gerrit
+      3724 # vmangos realmd
+      8085 # vmangos worldd
+    ];
     firewall.allowedUDPPorts = [ 51820 ];
   };
 
