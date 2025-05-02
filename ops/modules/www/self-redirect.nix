@@ -22,6 +22,11 @@ in
       location = / {
         return 302 https://at.tvl.fyi/?q=%2F%2Fops%2Fmachines%2F${config.networking.hostName};
       }
+
+      # Temporary place for serving static files.
+      location /blobs/ {
+        alias /var/lib/local-blobs/;
+      }
     '';
   };
 }
