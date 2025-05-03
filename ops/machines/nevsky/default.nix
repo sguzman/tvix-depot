@@ -42,6 +42,7 @@ in
     (mod "www/self-cache.tvl.fyi.nix")
     (mod "www/self-redirect.nix")
     (mod "www/status.tvl.su.nix")
+    (mod "www/warcraft.tvl.fyi.nix")
   ];
 
   hardware.cpu.amd.updateMicrocode = true;
