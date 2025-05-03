@@ -93,6 +93,7 @@ locals {
     "grep",
     "planet",
     "status",
+    "warcraft",
   ]
 
   # Hostnames of all public services on bugry
