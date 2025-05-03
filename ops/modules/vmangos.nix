@@ -29,5 +29,17 @@
         Group = "vmangos";
       };
     };
+
+    systemd.services.vmangos-mangosd = {
+      description = "realmd - WoW world server";
+      after = [ "network.target" ];
+      wantedBy = [ "multi-user.target" ];
+
+      serviceConfig = {
+        ExecStart = "${depot.third_party.vmangos}/bin/mangosd -c /var/lib/vmangos/mangosd.conf";
+        User = "vmangos";
+        Group = "vmangos";
+      };
+    };
   };
 }
