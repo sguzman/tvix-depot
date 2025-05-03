@@ -6,9 +6,15 @@ import (
 	"encoding/base64"
 	"flag"
 	"fmt"
+	"html/template"
+	"io"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
 	"sync"
+	"syscall"
 
 	"tvl.fyi/fun/wow-auth/tgauth"
 	"tvl.fyi/fun/wow-auth/vmangos"
@@ -17,7 +23,7 @@ import (
 var (
 	defaultDir string
 
-	dir      = flag.String("dir", defaultDir, "directory to serve files from")
+	dir      = flag.String("dir", defaultDir, "template directory")
 	port     = flag.String("port", "5240", "port to listen on")
 	botToken = flag.String("bot-token", "", "telegram bot token")
 
@@ -49,23 +55,46 @@ func generateInitialPassword(username, secretToken string) string {
 	return string(result[:8])
 }
 
+func sendError(w http.ResponseWriter, status int, message string) {
+	w.WriteHeader(status)
+	err := renderTemplate(w, "error", map[string]string{
+		"error": message,
+	})
+	if err != nil {
+		log.Println("failed to render error:", err)
+	}
+}
+
+var known = make(map[string]struct{})
+
+func accountExists(username string) (bool, error) {
+	if _, exists := known[username]; exists {
+		return true, nil
+	}
+
+	exists, err := mangosClient.AccountExists(username)
+	if exists {
+		known[username] = struct{}{}
+	}
+
+	return exists, err
+}
+
 func tgauthHandler(w http.ResponseWriter, r *http.Request) {
 	username, err := tgauth.GetAuthenticatedUsername(*botToken, r.URL)
 	if err != nil {
 		log.Println("Telegram authentication failure", err)
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprintln(w, "invalid credentials, sorry")
+		sendError(w, http.StatusUnauthorized, "Telegram authentication failed, sorry. Or are you trying to trick us?")
 		return
 	}
 
 	mangosLock.Lock()
 	defer mangosLock.Unlock()
 
-	exists, err := mangosClient.AccountExists(username)
+	exists, err := accountExists(username)
 	if err != nil {
 		log.Println("mangos account check error", err)
-		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprintln(w, "something went wrong, sorry")
+		sendError(w, http.StatusInternalServerError, "something went wrong, sorry")
 		return
 	}
 
@@ -73,8 +102,14 @@ func tgauthHandler(w http.ResponseWriter, r *http.Request) {
 
 	if exists {
 		log.Println("create request for already existing account", username)
-		w.WriteHeader(http.StatusOK)
-		fmt.Fprintf(w, "you already have an account, your initial password was probably %s unless you changed it", password)
+		err := renderTemplate(w, "success", map[string]string{
+			"message":  "You already have an account! Your password is (probably) displayed below, unless you changed it.",
+			"username": username,
+			"password": password,
+		})
+		if err != nil {
+			log.Println("failed to send response:", err)
+		}
 		return
 	}
 
@@ -86,7 +121,61 @@ func tgauthHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fmt.Fprintln(w, "created your account!\n\nusername: %s\n password: %s\n(you can change these ingame using the `.account` command)\n\nget the client here (win/linux): http://nevsky.tvl.fyi/blobs/wow1121.zip")
+	known[username] = struct{}{}
+
+	err = renderTemplate(w, "success", map[string]string{
+		"message":  "Account successfully created, welcome!",
+		"username": username,
+		"password": password,
+	})
+	if err != nil {
+		log.Println("failed to send response:", err)
+	}
+}
+
+var (
+	templateCache = make(map[string]*template.Template)
+	templateLock  sync.RWMutex
+)
+
+func renderTemplate(w io.Writer, name string, values any) error {
+	templateLock.RLock()
+	tmpl, exists := templateCache[name]
+	templateLock.RUnlock()
+
+	if !exists {
+		var err error
+		tmpl, err = template.ParseFiles(filepath.Join(*dir, name+".html"))
+		if err != nil {
+			return fmt.Errorf("failed to load template: %w", err)
+		}
+
+		templateLock.Lock()
+		templateCache[name] = tmpl
+		templateLock.Unlock()
+	}
+
+	err := tmpl.Execute(w, values)
+	if err != nil {
+		return fmt.Errorf("failed to run template %q: %w", name, err)
+	}
+
+	return nil
+}
+
+func handleFlushSignal() {
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, syscall.SIGHUP)
+
+	log.Println("registering template reloading handler")
+
+	go func() {
+		for range c {
+			templateLock.Lock()
+			templateCache = make(map[string]*template.Template)
+			templateLock.Unlock()
+		}
+	}()
 }
 
 func main() {
@@ -101,13 +190,11 @@ func main() {
 	}
 
 	mangosClient = vmangos.NewSoapClient(*mangosLogin, *mangosPassword, *mangosHost, *mangosPort)
+	handleFlushSignal()
 
 	mux := http.NewServeMux()
 	fileServer := http.FileServer(http.Dir(*dir))
 	mux.Handle("/", fileServer)
-
-	// Register custom routes here
-	// Example: mux.HandleFunc("/api", apiHandler)
 
 	mux.HandleFunc("/tgauth", tgauthHandler)
 
