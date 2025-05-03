@@ -92,6 +92,11 @@ in
     intel-vaapi-driver
   ];
 
+  hardware.opengl = {
+    enable = true;
+    driSupport32Bit = true;
+  };
+
   # from generated configuration.nix
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
