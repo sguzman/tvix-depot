@@ -36,9 +36,9 @@ let
     ];
   };
 
-  # Maximum crate limit as of 2025-03-18. Should be reduced whenever there is an
+  # Maximum crate limit as of 2025-05-04. Should be reduced whenever there is an
   # opportunity.
-  crateLimit = 572;
+  crateLimit = 530;
 in
 {
   inherit crates protos;
@@ -61,9 +61,6 @@ in
   # This is a separate file, so it can be used individually in the tvix josh
   # workspace too.
   shell = (import ./shell.nix { inherit pkgs; });
-
-  # Shell, but with tools necessary to run the integration tests
-  shell-integration = (import ./shell.nix { inherit pkgs; withIntegration = true; });
 
   # Build the Rust documentation for publishing on docs.tvix.dev.
   rust-docs = pkgs.stdenv.mkDerivation {

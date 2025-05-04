@@ -30,19 +30,8 @@ in
   features = old.features
     # virtiofs feature currently fails to build on Darwin
     ++ lib.optional pkgs.stdenv.isLinux "virtiofs";
-})).overrideAttrs (old: rec {
+})).overrideAttrs (old: {
   meta.ci = {
-    targets = [ "integration-tests" ];
     extraSteps.import-docs = (mkImportCheck "tvix/docs/src/store" ../docs/src/store);
-  };
-  passthru = old.passthru // {
-    integration-tests = depot.tvix.crates.workspaceMembers.${old.crateName}.build.override (old: {
-      runTests = true;
-      testPreRun = ''
-        export SSL_CERT_FILE=/dev/null
-        export PATH="$PATH:${pkgs.lib.makeBinPath [ pkgs.cbtemulator pkgs.google-cloud-bigtable-tool ]}"
-      '';
-      features = old.features ++ [ "integration" ];
-    });
   };
 })
