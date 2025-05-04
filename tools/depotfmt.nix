@@ -18,7 +18,6 @@ let
 
     [formatter.rust]
     command = "${pkgs.rustfmt}/bin/rustfmt"
-    options = ["--check"]
     includes = [ "*.rs" ]
     excludes = [
       "users/emery/*",
