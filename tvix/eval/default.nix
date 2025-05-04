@@ -6,11 +6,4 @@
 
   # Make C++ Nix available, to compare eval results against.
   testInputs = [ pkgs.nix ];
-}).overrideAttrs (old: rec {
-  meta.ci.targets = lib.filter (x: lib.hasPrefix "with-features" x || x == "no-features") (lib.attrNames passthru);
-  passthru = old.passthru // (depot.tvix.utils.mkFeaturePowerset {
-    inherit (old) crateName;
-    features = [ "nix_tests" ];
-    override.testInputs = [ pkgs.nix ];
-  });
 })
