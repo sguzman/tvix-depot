@@ -2,6 +2,13 @@
 
 let
   cfg = config.services.depot.planet;
+  planet_dir = "/var/lib/planet";
+  feed_dir = "${planet_dir}/feeds";
+  out_dir = "${planet_dir}/out";
+  planet-tvl-config = depot.web.planet-tvl-config {
+    inherit feed_dir out_dir;
+  };
+  planet-mars = "${depot.web.planet-mars}/bin/planet-mars";
 in
 {
   options.services.depot.planet = with lib; {
@@ -22,9 +29,9 @@ in
 
     # Ensure the directories for planet TVL exists.
     systemd.tmpfiles.rules = [
-      "d /var/lib/planet 0755 planet nginx -"
-      "d /var/lib/planet/out 0755 planet nginx -"
-      "d /var/lib/planet/feeds 0755 planet nginx -"
+      "d ${planet_dir} 0755 planet nginx -"
+      "d ${out_dir} 0755 planet nginx -"
+      "d ${feed_dir} 0755 planet nginx -"
     ];
 
     systemd.services.generate-planet = {
@@ -33,16 +40,23 @@ in
       serviceConfig = {
         User = "planet";
         Group = "nginx";
-        ExecStart = "${depot.web.planet-tvl {
-          out_dir = "/var/lib/planet/out";
-          feed_dir = "/var/lib/planet/feeds";
-        }}";
+        ExecStart = "${planet-mars} -c ${planet-tvl-config}";
       };
     };
 
     systemd.timers.generate-planet = {
       wantedBy = [ "multi-user.target" ];
       timerConfig.OnCalendar = cfg.interval;
+    };
+
+    system.activationScripts.planet = {
+      supportsDryActivation = true;
+      text = ''
+        cp -f ${depot.web.planet-mars.src}/planet.css ${out_dir}
+        cp -f ${depot.web.tvl.logo.pastelRainbow} ${out_dir}/logo.svg
+        ${planet-mars} -c ${planet-tvl-config} --no-fetch
+        chown -R planet:nginx ${out_dir}
+      '';
     };
   };
 }
