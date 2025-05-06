@@ -133,6 +133,22 @@ in
       }
     '
 
+
+    grep '^name =' ${./Cargo.lock} | awk -v max=${toString crateLimit} '
+        BEGIN { count = 0 }
+        { count++ }
+        END {
+          if (count < max) {
+            print "\033[31mError: Please lower Tvix dependency limit!\033[0m\n" > "/dev/stderr"
+            print "This change removes Tvix dependencies. Great work!" > "/dev/stderr"
+            print "However: We want to avoid regressions in the dependency closure." > "/dev/stderr"
+            print "Please update //tvix/default.nix and set"
+            print "\tcrateLimit = " count ";\n" > "/dev/stderr"
+            exit 1
+          }
+        }
+    '
+
     touch $out
   '';
 
