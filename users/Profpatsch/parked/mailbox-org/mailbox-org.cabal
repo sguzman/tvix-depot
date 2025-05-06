@@ -62,7 +62,7 @@ library
 
     build-depends:
         base >=4.15 && <5,
-        pa-prelude,
+        my-prelude,
         aeson,
         PyF,
         template-haskell
@@ -77,8 +77,8 @@ executable mailbox-org
         base >=4.15 && <5,
         mailbox-org,
         my-prelude,
-        pa-prelude,
         pa-label,
+        my-prelude,
         pa-error-tree,
         exec-helpers,
         netencode,

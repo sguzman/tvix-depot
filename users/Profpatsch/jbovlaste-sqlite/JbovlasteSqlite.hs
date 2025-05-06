@@ -20,9 +20,9 @@ import Database.SQLite.Simple.FromField qualified as Sqlite
 import Database.SQLite.Simple.QQ qualified as Sqlite
 import FieldParser qualified as Field
 import Label
+import MyPrelude
 import Parse (Parse, mkParseNoContext, mkParsePushContext)
 import Parse qualified
-import PossehlAnalyticsPrelude
 import Text.XML (def)
 import Text.XML qualified as Xml
 import Prelude hiding (init, maybe)

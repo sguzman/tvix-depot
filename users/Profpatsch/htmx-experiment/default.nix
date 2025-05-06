@@ -14,6 +14,7 @@ let
     ];
 
     libraryHaskellDepends = [
+      depot.users.Profpatsch.my-prelude
       depot.users.Profpatsch.my-webstuff
       pkgs.haskellPackages.pa-label
       pkgs.haskellPackages.pa-error-tree
@@ -25,9 +26,7 @@ let
       pkgs.haskellPackages.ihp-hsx
       pkgs.haskellPackages.monad-logger
       pkgs.haskellPackages.pa-error-tree
-      pkgs.haskellPackages.pa-field-parser
       pkgs.haskellPackages.pa-label
-      pkgs.haskellPackages.pa-prelude
       pkgs.haskellPackages.selective
       pkgs.haskellPackages.text
       pkgs.haskellPackages.unliftio

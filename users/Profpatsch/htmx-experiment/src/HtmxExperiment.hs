@@ -22,10 +22,10 @@ import IHP.HSX.QQ (hsx)
 import Label
 import Multipart2 (FormValidation (FormValidation), FormValidationResult, MultipartParseT, failFormValidation)
 import Multipart2 qualified as Multipart
+import MyPrelude
 import Network.HTTP.Types qualified as Http
 import Network.Wai qualified as Wai
 import Network.Wai.Handler.Warp qualified as Warp
-import PossehlAnalyticsPrelude
 import ServerErrors (ServerError (..), throwUserErrorTree)
 import Text.Blaze.Html5 (Html, docTypeHtml)
 import Text.Blaze.Renderer.Utf8 (renderMarkup)

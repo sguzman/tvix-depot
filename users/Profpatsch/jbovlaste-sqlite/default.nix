@@ -13,10 +13,9 @@ let
     ];
 
     libraryHaskellDepends = [
-      pkgs.haskellPackages.pa-prelude
       pkgs.haskellPackages.pa-label
+      depot.users.Profpatsch.my-prelude
       pkgs.haskellPackages.pa-error-tree
-      pkgs.haskellPackages.pa-field-parser
       depot.users.Profpatsch.my-prelude
       pkgs.haskellPackages.foldl
       pkgs.haskellPackages.sqlite-simple

@@ -58,7 +58,7 @@ executable httzip
 
     build-depends:
         base >=4.15 && <5,
-        pa-prelude,
+        my-prelude,
         bytestring,
         text,
         warp,

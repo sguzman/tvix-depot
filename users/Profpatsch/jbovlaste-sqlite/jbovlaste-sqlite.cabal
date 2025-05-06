@@ -58,10 +58,9 @@ executable jbovlaste-sqlite
 
     build-depends:
         base >=4.15 && <5,
-        pa-prelude,
         pa-label,
+        my-prelude,
         pa-error-tree,
-        pa-field-parser,
         my-prelude,
         containers,
         sqlite-simple,

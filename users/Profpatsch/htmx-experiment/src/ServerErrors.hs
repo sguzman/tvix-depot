@@ -9,8 +9,8 @@ import Control.Exception (Exception)
 import Control.Monad.Logger (MonadLogger, logError, logWarn)
 import Data.ByteString.Lazy qualified as Bytes.Lazy
 import Data.Error.Tree
+import MyPrelude
 import Network.HTTP.Types qualified as Http
-import PossehlAnalyticsPrelude
 
 data ServerError = ServerError
   { status :: Http.Status,
@@ -176,7 +176,7 @@ throwInternalErrorTree err = do
   -- TODO: should we make this into a macro to keep the line numbers?
   $logError
     (err & prettyErrorTree)
-  throwM $ emptyServerError   Http.internalServerError500
+  throwM $ emptyServerError Http.internalServerError500
 
 -- | Unwrap the `Either` and if `Left` throw an internal error.
 --
@@ -241,4 +241,4 @@ orInternalErrorTree outerMsg = \case
     let tree = errorTreeContext outerMsg err
     -- TODO: should we make this into a macro to keep the line numbers?
     $logError (tree & prettyErrorTree)
-    throwM $ emptyServerError   Http.internalServerError500
+    throwM $ emptyServerError Http.internalServerError500

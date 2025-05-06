@@ -31,6 +31,7 @@
 # these lead to harder-to-read/more implicit code
 - ignore: { name: Use fmap }
 - ignore: { name: Use <$> }
+- ignore: { name: Use ++ }
 - ignore: { name: Use tuple-section }
 - ignore: { name: Use forM_ }
 - ignore: { name: Functor law }

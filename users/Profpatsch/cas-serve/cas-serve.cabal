@@ -58,8 +58,8 @@ executable cas-serve
 
     build-depends:
         base >=4.15 && <5,
-        pa-prelude,
         pa-label,
+        my-prelude,
         arglib-netencode,
         netencode,
         text,

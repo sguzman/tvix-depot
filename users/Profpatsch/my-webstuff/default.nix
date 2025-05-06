@@ -16,8 +16,7 @@ pkgs.haskellPackages.mkDerivation {
     pkgs.haskellPackages.dlist
     pkgs.haskellPackages.monad-logger
     pkgs.haskellPackages.pa-error-tree
-    pkgs.haskellPackages.pa-field-parser
-    pkgs.haskellPackages.pa-prelude
+    depot.users.Profpatsch.my-prelude
     pkgs.haskellPackages.selective
     pkgs.haskellPackages.wai-extra
   ];

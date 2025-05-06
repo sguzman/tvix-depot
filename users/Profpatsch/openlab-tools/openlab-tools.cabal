@@ -75,7 +75,6 @@ library
         my-prelude,
         pa-error-tree,
         pa-label,
-        pa-field-parser,
         attoparsec,
         blaze-html,
         deepseq,

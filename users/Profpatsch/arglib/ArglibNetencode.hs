@@ -5,8 +5,8 @@ module ArglibNetencode where
 import Data.Attoparsec.ByteString qualified as Atto
 import ExecHelpers
 import Label
+import MyPrelude
 import Netencode qualified
-import PossehlAnalyticsPrelude
 import System.Posix.Env.ByteString qualified as ByteEnv
 
 arglibNetencode :: CurrentProgramName -> Maybe (Label "arglibEnvvar" Text) -> IO Netencode.T

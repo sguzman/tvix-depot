@@ -8,7 +8,7 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict qualified as Map
 import IHP.HSX.QQ (hsx)
-import PossehlAnalyticsPrelude
+import MyPrelude
 import Text.Blaze.Html (Html)
 import Text.Blaze.Html5 qualified as Html
 import Prelude hiding (span)

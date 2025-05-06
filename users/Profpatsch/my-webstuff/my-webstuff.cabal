@@ -63,7 +63,6 @@ library
      , pa-prelude
      , pa-label
      , pa-error-tree
-     , pa-field-parser
      , bytestring
      , monad-logger
      , dlist

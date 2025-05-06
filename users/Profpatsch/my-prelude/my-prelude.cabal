@@ -65,6 +65,7 @@ library
       Comparison
       Debug
       Divisive
+      FieldParser
       Json
       Json.Enc
       MyLabel
@@ -87,13 +88,13 @@ library
        base >=4.15 && <5
      , pa-label
      , pa-error-tree
-     , pa-json
      , pa-pretty
-     , pa-field-parser
      , aeson
      , aeson-better-errors
+     , attoparsec
      , base64-bytestring
      , bytestring
+     , case-insensitive
      , containers
      , contravariant
      , foldl

@@ -18,9 +18,7 @@ pkgs.mkShell {
       h.conduit-extra
       h.error
       h.monad-logger
-      h.pa-field-parser
       h.pa-label
-      h.pa-json
       h.pa-pretty
       h.pa-run-command
       h.ihp-hsx

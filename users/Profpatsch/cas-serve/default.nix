@@ -13,8 +13,8 @@ let
     ];
 
     libraryHaskellDepends = [
-      pkgs.haskellPackages.pa-prelude
       pkgs.haskellPackages.pa-label
+      depot.users.Profpatsch.my-prelude
       pkgs.haskellPackages.crypton
       pkgs.haskellPackages.wai
       pkgs.haskellPackages.warp

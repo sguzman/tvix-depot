@@ -4,7 +4,7 @@ module AesonQQ where
 
 import Data.Aeson qualified as Json
 import Language.Haskell.TH.Quote (QuasiQuoter)
-import PossehlAnalyticsPrelude
+import MyPrelude
 import PyF qualified
 import PyF.Internal.QQ qualified as PyFConf
 

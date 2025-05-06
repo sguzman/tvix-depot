@@ -11,6 +11,7 @@ pkgs.haskellPackages.mkDerivation {
     ./src/Comparison.hs
     ./src/Debug.hs
     ./src/Divisive.hs
+    ./src/FieldParser.hs
     ./src/Json.hs
     ./src/Json/Enc.hs
     ./src/Arg.hs
@@ -31,13 +32,11 @@ pkgs.haskellPackages.mkDerivation {
   isLibrary = true;
 
   libraryHaskellDepends = [
-    pkgs.haskellPackages.pa-prelude
     pkgs.haskellPackages.pa-label
     pkgs.haskellPackages.pa-error-tree
-    pkgs.haskellPackages.pa-json
     pkgs.haskellPackages.pa-pretty
-    pkgs.haskellPackages.pa-field-parser
     pkgs.haskellPackages.aeson-better-errors
+    pkgs.haskellPackages.base64-bytestring
     pkgs.haskellPackages.contravariant
     pkgs.haskellPackages.foldl
     pkgs.haskellPackages.resource-pool

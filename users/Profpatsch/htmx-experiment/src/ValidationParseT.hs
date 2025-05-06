@@ -4,7 +4,7 @@ import Control.Monad.Logger (MonadLogger)
 import Control.Selective (Selective)
 import Data.Error.Tree
 import Data.Functor.Compose (Compose (..))
-import PossehlAnalyticsPrelude
+import MyPrelude
 import ServerErrors
 
 -- | A simple way to create an Applicative parser that parses from some environment.

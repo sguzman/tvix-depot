@@ -30,11 +30,11 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as Text
 import ExecHelpers
 import Label
+import MyPrelude
 import Netencode qualified
 import Netencode.Parse qualified as NetParse
 import Network.HTTP.Conduit qualified as Client
 import Network.HTTP.Simple qualified as Client
-import PossehlAnalyticsPrelude
 import Pretty
 import System.Directory qualified as File
 import System.Environment qualified as Env

@@ -24,10 +24,9 @@ let
     libraryHaskellDepends = [
       depot.users.Profpatsch.my-prelude
       depot.users.Profpatsch.my-webstuff
-      pkgs.haskellPackages.pa-prelude
       pkgs.haskellPackages.pa-label
+      depot.users.Profpatsch.my-prelude
       pkgs.haskellPackages.pa-error-tree
-      pkgs.haskellPackages.pa-field-parser
       pkgs.haskellPackages.pa-run-command
       pkgs.haskellPackages.aeson-better-errors
       pkgs.haskellPackages.bencode
