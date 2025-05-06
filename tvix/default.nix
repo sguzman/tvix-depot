@@ -38,7 +38,7 @@ let
 
   # Maximum crate limit as of 2025-05-06. Should be reduced whenever there is an
   # opportunity.
-  crateLimit = 516;
+  crateLimit = 515;
 in
 {
   inherit crates protos;
