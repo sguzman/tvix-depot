@@ -5,7 +5,7 @@ let
 
   hps = pkgs.haskellPackages.override {
     overrides = hself: hsuper: {
-      xmonad = pkgs.haskell.lib.appendPatch hsuper.xmonad_0_18_0 ./xmonad-env.patch;
+      xmonad = pkgs.haskell.lib.appendPatch hsuper.xmonad ./xmonad-env.patch;
     };
   };
 
