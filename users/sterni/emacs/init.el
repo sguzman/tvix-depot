@@ -354,6 +354,7 @@ Like \\[project-find-regexp], but always ask for a directory (defaulting to
   (setq hl-todo-keyword-faces
         '(("TODO"  . "#FF0000")
           ("FIXME" . "#FF0000")
+          ("ATTN"  . "#c6980d")
           ("HACK"  . "#7f7f7f")
           ("XXX"   . "#aa0000"))))
 
