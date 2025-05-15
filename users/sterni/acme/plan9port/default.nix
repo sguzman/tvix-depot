@@ -26,6 +26,9 @@ pkgs.plan9port.overrideAttrs (old: {
   '';
 
   passthru = old.passthru or { } // {
+    g = pkgs.writeShellScriptBin "g" ''
+      exec "${pkgs.ripgrep}/bin/rg" -n --column -H --no-heading "$@"
+    '';
     wrapper =
       let
         PLAN9 = "${plan9port}/plan9";
@@ -55,6 +58,7 @@ pkgs.plan9port.overrideAttrs (old: {
           "web"
           "wmail"
           "win"
+          "${plan9port.passthru.g}/bin/g"
         ];
       in
       pkgs.runCommandNoCC "${old.pname}-wrapper-${old.version}"
