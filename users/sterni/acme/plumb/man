@@ -1,4 +1,6 @@
-# Man pages (taken from /plumb/basic), e.g. man(1)
+# Man pages (based on /plumb/basic), e.g. man(1)
+# Uses the system wide (not the plan9port) man(1), should work with both mandoc and man-db.
+# Escape sequences are removed using col(1) which can either come from util-linux or plan9port.
 type	is	text
 data	matches	'([a-zA-Z¡-0-9_\-./]+)\(([1-8])\)'
-plumb	start	rc -c 'man '$2' '$1' >[2=1] | nobs | plumb -i -d edit -a ''action=showdata filename=/man/'$1'('$2')'''
+plumb	start	rc -c 'u man '$2' '$1' >[2=1] | col -b | plumb -i -d edit -a ''action=showdata filename=/man/'$1'('$2')'''
