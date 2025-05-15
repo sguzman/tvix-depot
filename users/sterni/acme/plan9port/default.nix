@@ -33,6 +33,29 @@ pkgs.plan9port.overrideAttrs (old: {
           "9p"
           "9pfuse"
         ];
+        acmeBins = globalBins ++ [
+          "u"
+          "9pserve"
+          "acmeevent"
+          "awd"
+          "B"
+          "cleanname"
+          "devdraw"
+          "fontsrv"
+          "E"
+          "label"
+          "namespace"
+          "netfileget"
+          "netfileput"
+          "Netfiles"
+          "netfilestat"
+          "plumb"
+          "plumber"
+          "rc"
+          "web"
+          "wmail"
+          "win"
+        ];
       in
       pkgs.runCommandNoCC "${old.pname}-wrapper-${old.version}"
         {
@@ -42,6 +65,7 @@ pkgs.plan9port.overrideAttrs (old: {
         }
         ''
           mkdir -p "$out/bin"
+          mkdir -p "$out/libexec/acme"
 
           ln -s "${plan9port}/bin/9" "$out/bin/"
           for cmd in ${lib.escapeShellArgs globalBins}; do
@@ -49,6 +73,25 @@ pkgs.plan9port.overrideAttrs (old: {
               --set PLAN9 "${PLAN9}"
           done
 
+          for cmd in ${lib.escapeShellArgs acmeBins}; do
+            if [[ "$(dirname "$cmd")" = "." ]]; then
+              makeWrapper "${PLAN9}/bin/$cmd" "$out/libexec/acme/$cmd" \
+                --set PLAN9 "${PLAN9}"
+            else
+              ln -s "$cmd" "$out/libexec/acme/$(basename "$cmd")"
+            fi
+          done
+
+          makeWrapper "${PLAN9}/bin/acme" "$out/bin/acme" \
+            --prefix PATH      : "$out/libexec/acme" \
+            --set    PLAN9       "${PLAN9}" \
+            --set    EDITOR      "E" \
+            --set    VISUAL      "E" \
+            --set    PAGER       "cat" \
+            --set    GIT_PAGER   "cat" \
+            --set    NO_COLOR    ${"1" /* https://no-color.org/ */} \
+            --run "9p stat plumb || plumber" \
+            --add-flags "-f /mnt/font/OpenSans/11a/font -F /mnt/font/JetBrainsMonoNL-Regular/10a/font"
         '';
   };
 
