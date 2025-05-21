@@ -349,4 +349,9 @@ always opens in the same window in which the command was invoked."
          '((display-buffer-same-window) . ((inhibit-same-window . nil)))))
     (call-interactively #'execute-extended-command)))
 
+(defun display-ansi-colours ()
+  "Interpret and display ANSI colour codes in the current buffer."
+  (interactive)
+  (ansi-color-apply-on-region (point-min) (point-max)))
+
 (provide 'functions)
