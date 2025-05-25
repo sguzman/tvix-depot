@@ -422,15 +422,10 @@ in
       };
     };
 
-    # Start a local SMTP relay to Gmail (used by gerrit)
+    # Start a local SMTP relay for sending as bot@tvl.fyi
     smtprelay = {
       enable = true;
-      args = {
-        listen = ":2525";
-        remote_host = "smtp.gmail.com:587";
-        remote_auth = "plain";
-        remote_user = "tvlbot@tazj.in";
-      };
+      args.listen = ":2525";
     };
 
     # Run the Telegram<>IRC bridge for Volga Sprint.
