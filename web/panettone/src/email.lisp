@@ -7,7 +7,7 @@
 (defvar *smtp-server-port* 2525
   "The port for SMTP connections")
 
-(defvar *notification-from* "tvlbot@tazj.in"
+(defvar *notification-from* "bot@tvl.fyi"
   "The email address to send email notifications from")
 
 (defvar *notification-from-display-name* "Panettone"
