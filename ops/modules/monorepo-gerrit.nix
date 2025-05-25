@@ -140,7 +140,7 @@ in
         enable = true;
         html = false;
         connectTimeout = "10sec";
-        from = "TVL Code Review <tvlbot@tazj.in>";
+        from = "TVL Code Review <bot@tvl.fyi>";
         includeDiff = true;
         smtpEncryption = "none";
         smtpServer = "localhost";
