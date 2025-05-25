@@ -140,3 +140,11 @@ resource "glesys_dnsdomain_record" "tvl_fyi_SPF" {
   type   = "TXT"
   data   = "v=spf1 include:_spf.timeweb.ru ~all"
 }
+
+resource "glesys_dnsdomain_record" "tvl_fyi_DKIM" {
+  domain = glesys_dnsdomain.tvl_fyi.id
+  host   = "dkim._domainkey"
+  type   = "TXT"
+  data   = "k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuzHBmH8qy3Uw0UpDLtf+iz5UmR/ebScjBaRJOBzC4HLbSnUj8beYF0Yu6eYrDSHUpuynuUFU+MeJrzf/S+YWdDFyUQW8/wjKdyNKZnAfu0VDec2KSLeUqkuJm0bBMK8IryxAbnonvQVjtGmHeWqtDVCKH/p2YEiU5D6cVw6p93pQUVZNJJk3rebVHLSKVMSZd8R8WNW0gWP+YSXwb2zev2px478Vpi9n7kDxUKjRMhPa42BGq021mdV4D6uU2HlAfFlhs6r+jGOp//PsWMY0EqdHSlBsNiHtwLcwojsbTgn+A7RVOiCU+Bl859UwU2WJgb+fs2M1swXEDeWazd91OQIDAQAB"
+}
+
