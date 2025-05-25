@@ -119,38 +119,24 @@ resource "glesys_dnsdomain_record" "tvl_fyi_cache_nevsky_CNAME" {
   host   = "nevsky.cache"
 }
 
-# Google Domains mail forwarding configuration (no sending)
-resource "glesys_dnsdomain_record" "tvl_fyi_MX_5" {
+# timeweb.cloud mail setup
+resource "glesys_dnsdomain_record" "tvl_fyi_MX1" {
   domain = glesys_dnsdomain.tvl_fyi.id
   host   = "@"
   type   = "MX"
-  data   = "5 gmr-smtp-in.l.google.com."
+  data   = "10 mx1.timeweb.ru."
 }
 
-resource "glesys_dnsdomain_record" "tvl_fyi_MX_10" {
+resource "glesys_dnsdomain_record" "tvl_fyi_MX2" {
   domain = glesys_dnsdomain.tvl_fyi.id
   host   = "@"
   type   = "MX"
-  data   = "10 alt1.gmr-smtp-in.l.google.com."
+  data   = "20 mx2.timeweb.ru."
 }
 
-resource "glesys_dnsdomain_record" "tvl_fyi_MX_20" {
+resource "glesys_dnsdomain_record" "tvl_fyi_SPF" {
   domain = glesys_dnsdomain.tvl_fyi.id
   host   = "@"
-  type   = "MX"
-  data   = "20 alt2.gmr-smtp-in.l.google.com."
-}
-
-resource "glesys_dnsdomain_record" "tvl_fyi_MX_30" {
-  domain = glesys_dnsdomain.tvl_fyi.id
-  host   = "@"
-  type   = "MX"
-  data   = "30 alt3.aspmx.l.google.com."
-}
-
-resource "glesys_dnsdomain_record" "tvl_fyi_MX_40" {
-  domain = glesys_dnsdomain.tvl_fyi.id
-  host   = "@"
-  type   = "MX"
-  data   = "40 alt4.gmr-smtp-in.l.google.com."
+  type   = "TXT"
+  data   = "v=spf1 include:_spf.timeweb.ru ~all"
 }
