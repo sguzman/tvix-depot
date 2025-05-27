@@ -1,5 +1,0 @@
-{ depot, lib, ... }:
-
-(depot.tvix.crates.workspaceMembers.tvix-build.build.override {
-  runTests = true;
-})

@@ -30,14 +30,12 @@ let
   protos = pkgs.symlinkJoin {
     name = "tvix-all-protos";
     paths = [
-      depot.tvix.build.protos.protos
       depot.tvix.castore.protos.protos
     ];
   };
 
-  # Maximum crate limit as of 2025-05-06. Should be reduced whenever there is an
-  # opportunity.
-  crateLimit = 6 /* tvix crates */ + 465 /* dependencies */;
+  # Maximum crate limit, should be reduced whenever there is an opportunity.
+  crateLimit = 5 /* tvix crates */ + 447 /* dependencies */;
 in
 {
   inherit crates protos;
