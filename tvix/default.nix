@@ -38,7 +38,7 @@ let
 
   # Maximum crate limit as of 2025-05-06. Should be reduced whenever there is an
   # opportunity.
-  crateLimit = 8 /* tvix crates */ + 507 /* dependencies */;
+  crateLimit = 7 /* tvix crates */ + 478 /* dependencies */;
 in
 {
   inherit crates protos;
