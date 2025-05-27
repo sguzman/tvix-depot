@@ -18,27 +18,17 @@ let
         (k:
           (lib.nameValuePair "${crates.internal.crates.${k}.crateName}-${crates.internal.crates.${k}.version}" crates.internal.crates.${k}.src.outputHash)
         ) [
-        "wu-manber"
       ]);
   };
 
   # The cleaned sources.
   src = depot.third_party.gitignoreSource ./.;
 
-  # Target containing *all* tvix proto files.
-  # Useful for workspace-wide cargo invocations (doc, clippy)
-  protos = pkgs.symlinkJoin {
-    name = "tvix-all-protos";
-    paths = [
-      depot.tvix.castore.protos.protos
-    ];
-  };
-
   # Maximum crate limit, should be reduced whenever there is an opportunity.
-  crateLimit = 5 /* tvix crates */ + 447 /* dependencies */;
+  crateLimit = /* tvix crates = */ 9 + /* dependencies = */ 301;
 in
 {
-  inherit crates protos;
+  inherit crates;
 
   # Provide the Tvix logo in both .webp and .png format.
   logo = pkgs.runCommand "logo"
@@ -63,13 +53,11 @@ in
   rust-docs = pkgs.stdenv.mkDerivation {
     inherit cargoDeps src;
     name = "tvix-rust-docs";
-    PROTO_ROOT = protos;
     TVIX_BUILD_SANDBOX_SHELL = "/homeless-shelter";
 
     nativeBuildInputs = with pkgs; [
       cargo
       pkg-config
-      protobuf
       rustc
       rustPlatform.cargoSetupHook
     ];
@@ -89,7 +77,6 @@ in
   clippy = pkgs.stdenv.mkDerivation {
     inherit cargoDeps src;
     name = "tvix-clippy";
-    PROTO_ROOT = protos;
     TVIX_BUILD_SANDBOX_SHELL = "/homeless-shelter";
 
     buildInputs = [
@@ -99,7 +86,6 @@ in
       cargo
       clippy
       pkg-config
-      protobuf
       rustc
       rustPlatform.cargoSetupHook
     ];
