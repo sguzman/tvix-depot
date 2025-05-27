@@ -32,13 +32,12 @@ let
     paths = [
       depot.tvix.build.protos.protos
       depot.tvix.castore.protos.protos
-      depot.tvix.store.protos.protos
     ];
   };
 
   # Maximum crate limit as of 2025-05-06. Should be reduced whenever there is an
   # opportunity.
-  crateLimit = 7 /* tvix crates */ + 478 /* dependencies */;
+  crateLimit = 6 /* tvix crates */ + 465 /* dependencies */;
 in
 {
   inherit crates protos;
