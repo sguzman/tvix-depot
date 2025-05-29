@@ -806,7 +806,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             features = [ "full" ];
           }
         ];
@@ -1533,7 +1533,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 1.0.63";
             optional = true;
           }
           {
@@ -1594,7 +1594,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 1.0.63";
             optional = true;
           }
           {
@@ -1671,7 +1671,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 1.0.63";
           }
           {
             name = "wasm-bindgen";
@@ -1764,7 +1764,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 1.0.63";
           }
           {
             name = "wasm-bindgen";
@@ -1873,7 +1873,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 1.0.63";
           }
           {
             name = "wasm-bindgen";
@@ -1922,7 +1922,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 1.0.63";
           }
           {
             name = "wasm-bindgen";
@@ -2180,7 +2180,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 1.0.63";
           }
           {
             name = "wasm-bindgen";
@@ -2224,7 +2224,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             features = [ "full" ];
           }
         ];
@@ -2367,7 +2367,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             features = [ "full" ];
           }
         ];
@@ -2429,6 +2429,23 @@ rec {
           "serde" = [ "dep:serde" ];
         };
         resolvedDefaultFeatures = [ "default" "std" ];
+      };
+      "integer-encoding" = rec {
+        crateName = "integer-encoding";
+        version = "4.0.2";
+        edition = "2018";
+        sha256 = "0nmx9d8f1wj1akmvk0k3j1pfd5nbb8pf6iiy0q8iqbwa4aa22xhd";
+        libName = "integer_encoding";
+        authors = [
+          "Lewin Bormann <lbo@spheniscida.de>"
+        ];
+        features = {
+          "async-trait" = [ "dep:async-trait" ];
+          "futures-util" = [ "dep:futures-util" ];
+          "futures_async" = [ "futures-util" "async-trait" ];
+          "tokio" = [ "dep:tokio" ];
+          "tokio_async" = [ "tokio" "async-trait" ];
+        };
       };
       "itertools" = rec {
         crateName = "itertools";
@@ -3070,7 +3087,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             features = [ "full" "visit-mut" ];
           }
         ];
@@ -3116,7 +3133,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 1.0.63";
           }
         ];
 
@@ -3138,7 +3155,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             usesDefaultFeatures = false;
             features = [ "full" ];
           }
@@ -3151,7 +3168,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             usesDefaultFeatures = false;
             features = [ "parsing" ];
           }
@@ -3403,7 +3420,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 1.0.63";
           }
         ];
         features = {
@@ -3799,7 +3816,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             usesDefaultFeatures = false;
             features = [ "clone-impls" "derive" "parsing" "printing" "proc-macro" ];
           }
@@ -4072,11 +4089,11 @@ rec {
         };
         resolvedDefaultFeatures = [ "clone-impls" "default" "derive" "extra-traits" "full" "parsing" "printing" "proc-macro" "quote" "visit" "visit-mut" ];
       };
-      "syn 2.0.68" = rec {
+      "syn 2.0.87" = rec {
         crateName = "syn";
-        version = "2.0.68";
+        version = "2.0.87";
         edition = "2021";
-        sha256 = "1sf1y2hajhjav38ipg63c934xrgkz4v42fz24a0ckmmri06sf7wh";
+        sha256 = "0bd3mfcswvn4jkrp7ich5kk58kmpph8412yxd36nsfnh8vilrai5";
         authors = [
           "David Tolnay <dtolnay@gmail.com>"
         ];
@@ -4153,7 +4170,7 @@ rec {
           "serde" = [ "dep:serde" ];
         };
       };
-      "thiserror" = rec {
+      "thiserror 1.0.63" = rec {
         crateName = "thiserror";
         version = "1.0.63";
         edition = "2021";
@@ -4164,12 +4181,31 @@ rec {
         dependencies = [
           {
             name = "thiserror-impl";
-            packageId = "thiserror-impl";
+            packageId = "thiserror-impl 1.0.63";
           }
         ];
 
       };
-      "thiserror-impl" = rec {
+      "thiserror 2.0.12" = rec {
+        crateName = "thiserror";
+        version = "2.0.12";
+        edition = "2021";
+        sha256 = "024791nsc0np63g2pq30cjf9acj38z3jwx9apvvi8qsqmqnqlysn";
+        authors = [
+          "David Tolnay <dtolnay@gmail.com>"
+        ];
+        dependencies = [
+          {
+            name = "thiserror-impl";
+            packageId = "thiserror-impl 2.0.12";
+          }
+        ];
+        features = {
+          "default" = [ "std" ];
+        };
+        resolvedDefaultFeatures = [ "default" "std" ];
+      };
+      "thiserror-impl 1.0.63" = rec {
         crateName = "thiserror-impl";
         version = "1.0.63";
         edition = "2021";
@@ -4190,7 +4226,33 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
+          }
+        ];
+
+      };
+      "thiserror-impl 2.0.12" = rec {
+        crateName = "thiserror-impl";
+        version = "2.0.12";
+        edition = "2021";
+        sha256 = "07bsn7shydaidvyyrm7jz29vp78vrxr9cr9044rfmn078lmz8z3z";
+        procMacro = true;
+        libName = "thiserror_impl";
+        authors = [
+          "David Tolnay <dtolnay@gmail.com>"
+        ];
+        dependencies = [
+          {
+            name = "proc-macro2";
+            packageId = "proc-macro2";
+          }
+          {
+            name = "quote";
+            packageId = "quote";
+          }
+          {
+            name = "syn";
+            packageId = "syn 2.0.87";
           }
         ];
 
@@ -4487,7 +4549,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             usesDefaultFeatures = false;
             features = [ "full" "parsing" "printing" "visit-mut" "clone-impls" "extra-traits" "proc-macro" ];
           }
@@ -4554,6 +4616,10 @@ rec {
             name = "genawaiter";
             packageId = "genawaiter";
             usesDefaultFeatures = false;
+          }
+          {
+            name = "integer-encoding";
+            packageId = "integer-encoding";
           }
           {
             name = "itertools";
@@ -4624,7 +4690,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 2.0.12";
           }
           {
             name = "toml";
@@ -4634,10 +4700,6 @@ rec {
             name = "tvix-eval-builtin-macros";
             packageId = "tvix-eval-builtin-macros";
             rename = "builtin-macros";
-          }
-          {
-            name = "vu128";
-            packageId = "vu128";
           }
         ];
         devDependencies = [
@@ -4783,17 +4845,6 @@ rec {
         ];
 
       };
-      "vu128" = rec {
-        crateName = "vu128";
-        version = "1.1.0";
-        edition = "2018";
-        sha256 = "1pczgy26c0lsri1ddrx5wkgn0rcq4da04pqya5rl6vrwfnys73di";
-        libPath = "vu128/vu128.rs";
-        authors = [
-          "John Millikin <john@john-millikin.com>"
-        ];
-
-      };
       "wasi" = rec {
         crateName = "wasi";
         version = "0.11.0+wasi-snapshot-preview1";
@@ -4886,7 +4937,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             features = [ "full" ];
           }
           {
@@ -4976,7 +5027,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             features = [ "visit" "visit-mut" "full" ];
           }
           {
@@ -5626,7 +5677,7 @@ rec {
           }
           {
             name = "thiserror";
-            packageId = "thiserror";
+            packageId = "thiserror 1.0.63";
           }
           {
             name = "tokio";
@@ -5722,7 +5773,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             features = [ "full" "extra-traits" "visit-mut" ];
           }
         ];
@@ -5826,7 +5877,7 @@ rec {
           }
           {
             name = "syn";
-            packageId = "syn 2.0.68";
+            packageId = "syn 2.0.87";
             features = [ "full" "extra-traits" ];
           }
         ];
