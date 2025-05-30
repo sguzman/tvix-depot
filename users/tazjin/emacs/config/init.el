@@ -101,7 +101,8 @@
 (use-package magit
   :bind ("C-c g" . magit-status)
   :config (setq magit-repository-directories '(("/home/tazjin/projects" . 2)
-                                               ("/home/tazjin" . 1))))
+                                               ("/home/tazjin" . 1)))
+  :hook (git-commit-mode . (lambda () (setq fill-column 72))))
 
 (use-package password-store)
 (use-package restclient)
