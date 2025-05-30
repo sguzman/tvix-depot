@@ -18,7 +18,7 @@ let
     absolutePath
     ;
 
-  # substituted using substituteAll in default.nix
+  # substituted using replaceVars in default.nix
   blogdir = "@blogdir@";
   # blogdir = toString ./posts; # for local testing
 

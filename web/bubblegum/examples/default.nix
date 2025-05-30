@@ -4,8 +4,7 @@ let
 
   scripts = [
     ./hello.nix
-    (substituteAll {
-      src = ./blog.nix;
+    (replaceVars ./blog.nix {
       # by making this a plain string this
       # can be something outside the nix store!
       blogdir = ./posts;
@@ -24,7 +23,7 @@ let
 
   inherit (pkgs)
     runCommandLocal
-    substituteAll
+    replaceVars
     ;
 
   bins = (getBins pkgs.thttpd [ "thttpd" ])
