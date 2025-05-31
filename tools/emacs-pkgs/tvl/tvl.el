@@ -50,7 +50,7 @@
                        nil))
 
 (transient-append-suffix
-  #'magit-push ["r"]
+  #'magit-push "r"
   (list "R" "push to Gerrit for review" #'magit-gerrit-push-for-review))
 
 (transient-define-suffix magit-gerrit-push-wip ()
@@ -61,7 +61,7 @@
                        nil))
 
 (transient-append-suffix
-  #'magit-push ["r"]
+  #'magit-push "r"
   (list "W" "push to Gerrit as a work-in-progress" #'magit-gerrit-push-wip))
 
 (transient-define-suffix magit-gerrit-push-autosubmit ()
@@ -72,7 +72,7 @@
                        nil))
 
 (transient-append-suffix
-  #'magit-push ["r"]
+  #'magit-push "r"
   (list "A" "push to Gerrit with autosubmit enabled" #'magit-gerrit-push-autosubmit))
 
 (transient-define-suffix magit-gerrit-submit ()
@@ -83,7 +83,7 @@
                        nil))
 
 (transient-append-suffix
-  #'magit-push ["r"]
+  #'magit-push "r"
   (list "S" "push to Gerrit to submit" #'magit-gerrit-submit))
 
 
@@ -100,7 +100,7 @@ passes. This is potentially dangerous, use with care."
                        nil))
 
 (transient-append-suffix
-  #'magit-push ["r"]
+  #'magit-push "r"
   (list "P" "push & rubberstamp to Gerrit" #'magit-gerrit-rubberstamp))
 
 (transient-define-suffix magit-gerrit-push-private ()
@@ -113,7 +113,7 @@ passes. This is potentially dangerous, use with care."
                        nil))
 
 (transient-append-suffix
-  #'magit-push ["r"]
+  #'magit-push "r"
   (list "Q" "push private change to Gerrit" #'magit-gerrit-push-private))
 
 (defvar magit-cl-history nil)
@@ -170,7 +170,7 @@ passes. This is potentially dangerous, use with care."
 
 
 (transient-append-suffix
-  #'magit-branch ["l"]
+  #'magit-branch "l"
   (list "g" "gerrit CL" #'magit-gerrit-checkout))
 
 (transient-define-suffix magit-gerrit-cherry-pick (remote cl-refspec)
@@ -189,7 +189,7 @@ passes. This is potentially dangerous, use with care."
 
 
 (transient-append-suffix
-  #'magit-cherry-pick ["m"]
+  #'magit-cherry-pick "m"
   (list "g" "Gerrit CL" #'magit-gerrit-cherry-pick))
 
 (defun tvl-depot-status ()
