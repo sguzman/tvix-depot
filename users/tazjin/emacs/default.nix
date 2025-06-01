@@ -42,7 +42,6 @@ pkgs.makeOverridable
     ]);
 
     tazjinsEmacs = pkgfun: (emacsWithPackages (epkgs: pkgfun (with epkgs; [
-      ace-link
       ace-window
       avy
       bazel
@@ -52,13 +51,13 @@ pkgs.makeOverridable
       company
       company-prescient
       consult
-      deft
       direnv
       elixir-mode
       elm-mode
       erlang
       go-mode
       google-c-style
+      gptel
       gruber-darker-theme
       haskell-mode
       ht
@@ -97,7 +96,6 @@ pkgs.makeOverridable
       which-key
       xelb
       yasnippet
-      zetteldeft
       zoxide
 
       # Wonky stuff
