@@ -67,13 +67,13 @@
 
 (defun notable--serialize-note (note)
   "Serialise NOTE into JSON format."
-  (check-type note notable--note)
+  (cl-check-type note notable--note)
   (json-serialize (ht ("time" (notable--note-time note))
                       ("content" (notable--note-content note)))))
 
 (defun notable--deserialize-note (json)
   "Deserialise JSON into a notable note."
-  (check-type json string)
+  (cl-check-type json string)
   (let ((parsed (json-parse-string json)))
     (unless (and (ht-contains? parsed "time")
                  (ht-contains-p parsed "content"))
@@ -102,11 +102,11 @@
       (setq notable--next-note (notable--initial-id)))))
 
 (defun notable--note-path (id)
-  (check-type id integer)
+  (cl-check-type id integer)
   (f-join notable-note-dir (format "note-%d.json" id)))
 
 (defun notable--archive-path (id)
-  (check-type id integer)
+  (cl-check-type id integer)
   (f-join notable-note-dir (format "archive-%d.json" id)))
 
 (defun notable--add-note (content)
@@ -121,7 +121,7 @@
 
 (defun notable--archive-note (id)
   "Archive the note with ID."
-  (check-type id integer)
+  (cl-check-type id integer)
 
   (unless (f-exists? (notable--note-path id))
     (error "There is no note with ID %d." id))
@@ -164,7 +164,7 @@
 
 (defun notable--show-note (id)
   "Display a single note in a separate buffer."
-  (check-type id integer)
+  (cl-check-type id integer)
 
   (let ((note (notable--get-note id))
         (buffer (get-buffer-create (format "*notable: %d*" id)))
@@ -210,8 +210,8 @@
         map))
 
 (defun notable--render-note (id note)
-  (check-type id integer)
-  (check-type note notable--note)
+  (cl-check-type id integer)
+  (cl-check-type note notable--note)
 
   (let* ((start (point))
          (date (dottime-format (seconds-to-time
@@ -239,7 +239,7 @@ For larger notes only the first line is displayed."
   "Interactively prompt the user for a note that should be stored
 in Notable."
   (interactive "sEnter note: ")
-  (check-type content string)
+  (cl-check-type content string)
   (notable--add-note content))
 
 (defun notable-list-notes ()
