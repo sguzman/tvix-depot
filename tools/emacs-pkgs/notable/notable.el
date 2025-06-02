@@ -49,26 +49,21 @@
   content ;; Textual content of the note
   )
 
-(defvar notable--note-lock (make-mutex "notable-notes")
-  "Exclusive lock for note operations with shared state.")
-
 (defvar notable--note-regexp
   (rx "note-"
       (group (one-or-more (any num)))
       ".json")
   "Regular expression to match note file names.")
 
-(defvar notable--next-note
-  (let ((next 0))
-    (dolist (file (f-entries notable-note-dir))
-      (when-let* ((match (string-match notable--note-regexp file))
-                  (id (string-to-number
-                       (match-string 1 file)))
-                  (larger (> id next)))
-        (setq next id)))
-    (+ 1 next))
+(defvar notable--note-lock (make-mutex "notable-notes")
+  "Exclusive lock for note operations with shared state.")
+
+(defvar notable--next-note nil
   "Next ID to use for notes. Initial value is determined based on
   the existing notes files.")
+
+(defun notable--ensure-dir ()
+  (mkdir notable-note-dir t))
 
 (defun notable--serialize-note (note)
   "Serialise NOTE into JSON format."
@@ -86,12 +81,25 @@
     (notable--make-note :time (ht-get parsed "time")
                         :content (ht-get parsed "content"))))
 
+(defun notable--initial-id ()
+  (notable--ensure-dir)
+  (let ((next 0))
+    (dolist (file (f-entries notable-note-dir))
+      (when-let* ((match (string-match notable--note-regexp file))
+                  (id (string-to-number
+                       (match-string 1 file)))
+                  (larger (> id next)))
+        (setq next id)))
+    (+ 1 next)))
+
 (defun notable--next-id ()
   "Return the next note ID and increment the counter."
   (with-mutex notable--note-lock
-    (let ((id notable--next-note))
-      (setq notable--next-note (+ 1 id))
-      id)))
+    (if notable--next-note
+        (let ((id notable--next-note))
+          (setq notable--next-note (+ 1 id))
+          id)
+      (setq notable--next-note (notable--initial-id)))))
 
 (defun notable--note-path (id)
   (check-type id integer)
