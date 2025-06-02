@@ -152,6 +152,10 @@ lib.fix (self: {
     };
   };
 
+  environment.systemPackages = [
+    depot.users.tazjin.ollama-rocm-igpu
+  ];
+
   # android stuff for hacking on Awful.apk
   programs.adb.enable = true;
 

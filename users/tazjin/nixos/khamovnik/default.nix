@@ -132,11 +132,12 @@ in
   users.users.tazjin.extraGroups = [ "tss" ];
 
   environment.systemPackages = with pkgs; [
-    tdesktop
-    linuxPackages.perf
-    hotspot
-    protobuf
     btop
+    hotspot
+    linuxPackages.perf
+    ollama
+    protobuf
+    tdesktop
   ];
 
   programs.adb.enable = true;
