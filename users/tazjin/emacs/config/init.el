@@ -46,6 +46,14 @@
   (eglot-autoshutdown t)
   (eglot-send-changes-idle-time 0.3))
 
+(use-package gptel
+  :custom
+  (gptel-log-level 'info)
+
+  :init
+  (gptel-make-ollama "ollama"
+    :models '(gemma3:1b gemma3:4b qwen3:1.7b)))
+
 (use-package ht)
 
 (use-package hydra)
