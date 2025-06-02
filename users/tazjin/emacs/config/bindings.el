@@ -45,6 +45,9 @@
 ;; Open any project through zoxide
 (global-set-key (kbd "s-s r") #'zoxide-open-project)
 
+;; Open notmuch
+(global-set-key (kbd "s-m") #'notmuch)
+
 ;; Add subthread collapsing to notmuch-show.
 ;;
 ;; C-, closes a thread, C-. opens a thread. This mirrors stepping
