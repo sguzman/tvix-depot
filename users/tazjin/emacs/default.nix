@@ -106,6 +106,7 @@ pkgs.makeOverridable
       tvlPackages.dottime
       tvlPackages.niri
       tvlPackages.nix-util
+      tvlPackages.notable
       tvlPackages.passively
       tvlPackages.rcirc
       tvlPackages.term-switcher

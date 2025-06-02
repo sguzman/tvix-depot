@@ -177,6 +177,7 @@
   :hook ((nix-mode . (lambda ()
                        (setq indent-line-function #'nix-indent-line)))))
 
+(use-package notable)
 (use-package nix-util)
 (use-package nginx-mode)
 (use-package rust-mode)
