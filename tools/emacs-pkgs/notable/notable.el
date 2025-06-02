@@ -26,6 +26,7 @@
 (require 'rx)
 (require 's)
 (require 'subr-x)
+(require 'xdg)
 
 ;; User-facing customisation options
 
@@ -35,7 +36,7 @@
 
 ;; TODO(tazjin): Use whatever the XDG state dir thing is for these by
 ;; default.
-(defcustom notable-note-dir (expand-file-name "~/.notable/")
+(defcustom notable-note-dir (f-join (xdg-data-home) "notable")
   "File path to the directory containing notable's notes."
   :type 'string
   :group 'notable)
