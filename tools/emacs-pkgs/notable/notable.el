@@ -47,6 +47,7 @@
   "Structure containing the fields of a single notable note."
   time    ;; UNIX timestamp at which the note was taken
   content ;; Textual content of the note
+  tags    ;; List of tags
   )
 
 (defvar notable--note-regexp
@@ -69,7 +70,8 @@
   "Serialise NOTE into JSON format."
   (cl-check-type note notable--note)
   (json-serialize (ht ("time" (notable--note-time note))
-                      ("content" (notable--note-content note)))))
+                      ("content" (notable--note-content note))
+                      ("tags" (notable--note-tags note)))))
 
 (defun notable--deserialize-note (json)
   "Deserialise JSON into a notable note."
@@ -79,7 +81,8 @@
                  (ht-contains-p parsed "content"))
       (error "Missing required keys in note structure!"))
     (notable--make-note :time (ht-get parsed "time")
-                        :content (ht-get parsed "content"))))
+                        :content (ht-get parsed "content")
+                        :tags (ht-get parsed "tags" nil))))
 
 (defun notable--initial-id ()
   (notable--ensure-dir)
@@ -109,11 +112,27 @@
   (cl-check-type id integer)
   (f-join notable-note-dir (format "archive-%d.json" id)))
 
+(defun notable--parse-tags (content)
+  "Parse note tags out of CONTENT. Tags are space-separated words preceded
+  by the #-symbol at the end of the note."
+
+  (if (string-match "\\(.*?\\)\\s-+\\(#[[:alnum:]_-]+\\s-*\\)+$" content)
+      (let ((note-content (string-trim (match-string 1 content)))
+            (tags-str (substring content (match-end 1)))
+            (tags '()))
+        (while (string-match "#\\([[:alnum:]_-]+\\)" tags-str)
+          (push (match-string 1 tags-str) tags)
+          (setq tags-str (substring tags-str (match-end 0))))
+        (cons note-content (nreverse tags)))
+    (cons content '())))
+
 (defun notable--add-note (content)
   "Add a note with CONTENT to the note store."
-  (let* ((id (notable--next-id))
+  (let* ((parsed (notable--parse-tags content))
          (note (notable--make-note :time (time-convert nil 'integer)
-                                   :content content))
+                                   :content (car parsed)
+                                   :tags (apply #'vector (cdr parsed))))
+         (id (notable--next-id))
          (path (notable--note-path id)))
     (when (f-exists? path) (error "Note file '%s' already exists!" path))
     (f-write-text (notable--serialize-note note) 'utf-8 path)
