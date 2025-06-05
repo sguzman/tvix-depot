@@ -5,8 +5,8 @@ fn sock() -> Socket {
     Socket::connect().expect("could not connect to Niri socket")
 }
 
-fn list_workspaces() -> Vec<Workspace> {
-    let (reply, _) = sock()
+fn list_workspaces(socket: &mut Socket) -> Vec<Workspace> {
+    let reply = socket
         .send(Request::Workspaces)
         .expect("failed to send workspace request");
 
@@ -17,8 +17,8 @@ fn list_workspaces() -> Vec<Workspace> {
     }
 }
 
-fn list_windows() -> Vec<Window> {
-    let (reply, _) = sock()
+fn list_windows(socket: &mut Socket) -> Vec<Window> {
+    let reply = socket
         .send(Request::Windows)
         .expect("failed to send window request");
 
@@ -29,11 +29,12 @@ fn list_windows() -> Vec<Window> {
     }
 }
 
-fn reap_window(window: u64, workspace: u64) {
-    let (reply, _) = sock()
+fn reap_window(socket: &mut Socket, window: u64, workspace: u64) {
+    let reply = socket
         .send(Request::Action(Action::MoveWindowToWorkspace {
             window_id: Some(window),
             reference: niri_ipc::WorkspaceReferenceArg::Id(workspace),
+            focus: false,
         }))
         .expect("failed to send window move request");
 
@@ -48,23 +49,24 @@ fn get_active_workspace(workspaces: &[Workspace]) -> &Workspace {
         .expect("expected an active workspace")
 }
 
-fn move_workspace_up() {
-    let (result, _) = sock()
+fn move_workspace_up(socket: &mut Socket) {
+    let reply = socket
         .send(Request::Action(Action::MoveWorkspaceUp {}))
         .expect("failed to send workspace move command");
 
-    result.expect("failed to move workspace up");
+    reply.expect("failed to move workspace up");
 }
 
 fn main() {
-    let mut workspaces = list_workspaces();
+    let mut socket = sock();
+    let mut workspaces = list_workspaces(&mut socket);
     let mut active_workspace = get_active_workspace(&workspaces);
 
     // Ensure that the current workspace is the first one, to avoid issues with
     // indices changing during the window moves.
     while active_workspace.idx > 1 {
-        move_workspace_up();
-        workspaces = list_workspaces();
+        move_workspace_up(&mut socket);
+        workspaces = list_workspaces(&mut socket);
         active_workspace = get_active_workspace(&workspaces);
     }
 
@@ -79,7 +81,7 @@ fn main() {
         return;
     }
 
-    let reapable = list_windows()
+    let reapable = list_windows(&mut socket)
         .into_iter()
         .filter(|w| match w.workspace_id {
             Some(id) => orphan_workspaces.contains(&id),
@@ -88,6 +90,6 @@ fn main() {
         .collect::<Vec<_>>();
 
     for window in reapable.iter().rev() {
-        reap_window(window.id, active_workspace.id);
+        reap_window(&mut socket, window.id, active_workspace.id);
     }
 }
