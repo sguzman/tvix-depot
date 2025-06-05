@@ -73,7 +73,7 @@ let
       [ "mkdir" "-p" "\${cache}/lyric/dump" ]
       # TODO: provide a command that takes an url of a lyric.gz and converts it to this here squash image
       "if"
-      [ bins.squashfuse "-ononempty" "\${cache}/lyric/lyric-db.squash" "\${cache}/lyric/dump" ]
+      [ bins.squashfuse "\${cache}/lyric/lyric-db.squash" "\${cache}/lyric/dump" ]
       # please help me god
       "backtick"
       "-E"
