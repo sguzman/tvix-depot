@@ -15,6 +15,7 @@
     ./minecraft.nix
     ./http/sterni.lv.nix
     ./http/code.sterni.lv.nix
+    ./http/krank.sterni.lv.nix
     ./http/flipdot.openlab-augsburg.de.nix
     ./tv.nix
     ./quassel.nix
@@ -22,7 +23,6 @@
     # Inactive:
     # ./http/likely-music.sterni.lv.nix
 
-    # TODO(sterni): fail2ban
     # TODO(sterni): automatic backups for full recovery
   ];
 

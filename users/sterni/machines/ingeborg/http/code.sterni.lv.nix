@@ -180,6 +180,7 @@ let
   mirroredReposOwner = "git";
 
   # Make repo name suitable for systemd unit/timer
+  # TODO(sterni): deduplicate with krank.sterni.lv.nix
   unitName = name: "mirror-${lib.strings.sanitizeDerivationName name}";
 in
 
