@@ -1,0 +1,116 @@
+.Dd $Mdocdate$
+.Dt KRANK2HTML 1
+.Os
+.Sh NAME
+.Nm krank2html
+.Nd convert output of the
+.Xr krank 1
+utility to HTML
+.Sh SYNOPSIS
+.Nm krank2html
+.Sh DESCRIPTION
+.Nm
+reads the output of
+.Xr krank 1
+on stdin and transforms it to HTML which is then printed to stdout.
+The output is not a full HTML document, so it can easily be embedded into
+custom documents by using templating software such as
+.Xr mustache 1 .
+.Pp
+The most useful output of
+.Xr krank 1
+shows references to issues or bug reports in local source code that have
+been closed since, suggesting that corresponding workarounds can be
+removed.
+Additionally, the output contains a lot of noise which
+.Nm
+filters out according to the following rules which use
+.Xr krank 1 Ap s
+violation levels:
+.Bl -tag -offset 2n -width 8n
+.It Sy info
+Filtered out completely.
+.Xr krank 1
+produces such entries for referenced issues that are still open.
+.It Sy warning
+Converted to HTML and rendered to stdout.
+.Ql warning
+is used for referenced issues that have been closed,
+i.e. what we are interested in.
+.It Sy error
+Redirected to stderr verbatim.
+.Xr krank 1
+uses
+.Ql error
+to indicate actual errors in its
+.Em own
+operations, e.g. error responses from upstream APIs or invalid URLs.
+These are not really useful to show to third parties in published HTML,
+but should instead be reviewed by the operator of
+.Nm .
+.El
+.Pp
+The HTML output contains the location of the reference (file name, line and
+column number), issue title and the current state of the issue (e.g. closed).
+A hyperlink is also created for the issue and the location.
+To generate the link to a code location,
+.Nm
+uses the
+.Ev KRANK2HTML_LINK_FORMAT
+environment variable which is described in
+.Sx ENVIRONMENT .
+.Sh ENVIRONMENT
+.Bl -tag -offset 0n -width Ds
+.It Ev KRANK2HTML_LINK_FORMAT
+Contains the template
+.Nm
+uses to link to code locations.
+Its content must be a replacement text for
+.Xr gawk 1 Ap s
+.Fn gensub
+function.
+.Ql \e1
+will be replaced with the file name and
+.Ql \e2
+will be replaced with the line number
+of the location.
+The default value is
+.Ql # .
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+Convert the
+.Xr krank 1
+report for the current
+.Xr git 1
+repository to HTML (without function location links):
+.Bd -literal -offset Ds
+krank | krank2html
+.Ed
+.Pp
+Generate a complete HTML report for the
+.Pa pkgs/development/haskell-modules/configuration.nix
+file in a local checkout of the
+.Lk https://github.com/NixOS/nixpkgs Nixpkgs
+repository which links to the precise location and exact version processed by
+.Xr krank 1 :
+.Bd -literal -offset Ds
+export KRANK2HTML_LINK_FORMAT="https://github.com/nixos/nixpkgs/blob/$(git rev-parse HEAD)/\\1#L\\2"
+krank pkgs/development/haskell-modules/configuration-common.nix | \\
+  krank2html >> report.html
+.Ed
+.Pp
+Note that
+.Nm
+doesn't generate a full HTML document, so
+.Pa report.html
+must already contain the introductory parts of one for the result to be valid.
+Escaping rules for your shell may differ from this example which uses
+.Xr bash 1 .
+.Sh SEE ALSO
+.\" .Xr krank 1
+.Lk https://github.com/guibou/krank krank ,
+.Xr gawk 1
+.Sh AUTHORS
+.An sterni Aq Mt sternenseemann@systemli.org
