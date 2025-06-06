@@ -499,7 +499,7 @@ fn persist_cursor(cursor: String) -> Result<()> {
     // is ever the case, we would like to know about it.
     if cursor.is_empty() {
         error!("Received empty journald cursor position, refusing to persist!");
-        error!("Please report this message at https://github.com/tazjin/journaldriver/issues/2");
+        error!("Please report this message at https://b.tvl.fyi");
         return Ok(());
     }
 
