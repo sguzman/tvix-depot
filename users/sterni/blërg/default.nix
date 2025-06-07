@@ -22,8 +22,9 @@ in
 pkgs.runCommandNoCC "blerg"
 {
   src = builtins.path {
-    name = "blerg.bqn";
-    path = ./. + "/blërg.bqn";
+    name = "blerg";
+    path = ./.;
+    filter = type: name: type == "file" -> lib.hasSuffix ".bqn" name;
   };
   nativeBuildInputs = [ pkgs.buildPackages.makeWrapper ];
   inherit buildInputs;
@@ -34,9 +35,13 @@ pkgs.runCommandNoCC "blerg"
   };
 }
   ''
-    install -Dm755 "$src" "$out/bin/blërg"
-    patchShebangs "$out/bin/blërg"
-    wrapProgram "$out/bin/blërg" \
+    libexec="$out/libexec/blërg"
+    entrypoint="$libexec/blërg.bqn"
+
+    install -Dm755 "$src"/*.bqn -t "$libexec"
+    patchShebangs "$entrypoint"
+
+    makeWrapper "$entrypoint" "$out/bin/blërg" \
       --prefix PATH : "${lib.makeBinPath runtimeDependencies}" \
       --set BQN_LIBS "${BQN_LIBS}"
   ''
