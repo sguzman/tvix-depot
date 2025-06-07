@@ -1,0 +1,9 @@
+[package]
+name = "muchya"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+imap = "2.4.1"
+native-tls = "0.2.14"
+notmuch = "0.8.0"
