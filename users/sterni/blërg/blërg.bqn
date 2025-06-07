@@ -11,18 +11,9 @@
 
 MkDirP ← •file.CreateDir⍟(¬•file.Exists)
 
-AsciiDown ← ⊢ - ('A'-'a')⊸×⟜('A'⊸≤∧≤⟜'Z')
+⟨_join, StripRight, DropPrefix, AsciiDown, SplitChar, Lines, nl⟩ ← •Import "string.bqn"
+
 Slugify ← '-'⊸⊣⍟(('A'⊸≤ ∧ ≤⟜'z') ¬∘∨ "-_0123456789"⊸(⊑∊˜)⟜<)¨ AsciiDown
-
-DropPrefix ← {𝕩(≠/⊣)𝕨↑˜≠𝕩}
-StripLeft ← (¬ ∧`∘=)/⊢
-StripRight ← ⌽ StripLeft⟜⌽
-
-_join ← {(∾⟜(𝕗⊸∾))´𝕩;𝕨∾𝕗∾𝕩}
-
-nl ← @+10
-SplitChar ← (= (¯1˙⍟⊣)¨ +`∘=)⊔⊢
-Lines ← nl⊸SplitChar
 
 ReadPosInt ← {(𝕨⊸×+⊣)´ ⌽'0'-˜𝕩} # ty leah2
 ReadPosDec ← 10⊸ReadPosInt
