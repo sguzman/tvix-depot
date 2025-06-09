@@ -102,7 +102,7 @@ fn main() -> Result<()> {
             }
         }
 
-        if processed == 0 {
+        if processed < 100 {
             break;
         }
     }
