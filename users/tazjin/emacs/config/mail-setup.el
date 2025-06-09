@@ -23,15 +23,12 @@
 (setq notmuch-show-empty-saved-searches t)
 
 ;; Mail sending configuration
-(setq sendmail-program "gmi") ;; lieer binary supports sendmail emulation
-(setq message-sendmail-extra-arguments
-      '("send" "--quiet" "-t" "-C" "~/mail/account.tazjin"))
 (setq send-mail-function 'sendmail-send-it)
 (setq notmuch-mua-user-agent-function
       (lambda () (format "Emacs %s; notmuch.el %s" emacs-version notmuch-emacs-version)))
 (setq mail-host-address (system-name))
 (setq notmuch-mua-cite-function #'message-cite-original-without-signature)
-(setq notmuch-fcc-dirs nil) ;; Gmail does this server-side
+(setq notmuch-fcc-dirs "Outbox")
 (setq message-signature nil) ;; Insert message signature manually with C-c C-w
 
 ;; Close mail buffers after sending mail
