@@ -15,7 +15,7 @@ let
     in
     assert isKhamovnik -> hasPrivate;
     if !isKhamovnik then [ ] else [
-      (private + "/nixos/home.nix")
+      (import (private + "/nixos/home.nix") { inherit depot pkgs; })
     ];
 in
 
