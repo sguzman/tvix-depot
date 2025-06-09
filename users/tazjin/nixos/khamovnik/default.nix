@@ -92,9 +92,9 @@ in
     intel-vaapi-driver
   ];
 
-  hardware.opengl = {
+  hardware.graphics = {
     enable = true;
-    driSupport32Bit = true;
+    enable32Bit = true;
   };
 
   # from generated configuration.nix

@@ -70,7 +70,7 @@ in
   xdg.configFile."niri/config.kdl".source = depot.users.tazjin.dotfiles.niri;
   xdg.configFile."fuzzel/fuzzel.ini".source = depot.users.tazjin.dotfiles.fuzzel;
 
-  programs.wpaperd = {
+  services.wpaperd = {
     enable = true;
     settings = {
       default = {
