@@ -5,7 +5,7 @@
 
 _join ⇐ {(∾⟜(𝕗⊸∾))´𝕩;𝕨∾𝕗∾𝕩}
 
-DropPrefix ⇐ {𝕩(≠/⊣)𝕨↑˜≠𝕩}
+DropPrefix ⇐ {(≠𝕨)↓⍟(𝕨⊸≡ (≠𝕨)⊸↑) 𝕩}
 StripLeft ⇐ (¬ ∧`∘=)/⊢
 StripRight ⇐ ⌽ StripLeft⟜⌽
 
