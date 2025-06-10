@@ -11,36 +11,13 @@
 
 MkDirP ← •file.CreateDir⍟(¬•file.Exists)
 
-⟨_join, StripRight, DropPrefix, AsciiDown, SplitChar, Lines, nl⟩ ← •Import "string.bqn"
+⟨_join, StripRight, DropPrefix, AsciiDown, SplitChar⟩ ← •Import "string.bqn"
+⟨R, LR, Execline, GetEnv⟩ ← •Import "run.bqn"
 
 Slugify ← '-'⊸⊣⍟(('A'⊸≤ ∧ ≤⟜'z') ¬∘∨ "-_0123456789"⊸(⊑∊˜)⟜<)¨ AsciiDown
 
 ReadPosInt ← {(𝕨⊸×+⊣)´ ⌽'0'-˜𝕩} # ty leah2
 ReadPosDec ← 10⊸ReadPosInt
-
-Chomp ← {⟨nl⟩≡¯1↑𝕩? ¯1↓𝕩; 𝕩}
-
-Run ← {
-  𝕊 𝕩: 1 𝕊 𝕩;
-  doChomp 𝕊 cmd:
-  exit‿stdout‿stderr ← •SH cmd
-  exit∾Chomp⍟doChomp¨ stdout‿stderr
-}
-
-R ← {𝕊 exit‿stdout‿stderr: stderr!0=exit ⋄ stdout}∘Run
-LR ← Lines∘R
-
-# see execline-block(7)
-Execline ← ∾ {
-  # Not a string nor any other list
-  𝕩: 0≠•Type𝕩? ⋈•Fmt 𝕩;
-  # List, but not a string (i.e. block)
-  𝕩: 2≠•Type⊑𝕩? ⟨""⟩∾˜∾(' '⊸∾¨ 𝕊)¨𝕩;
-  # String (i.e. arg)
-  ⋈𝕩
-}¨
-
-GetEnv ← {R "importas"‿"env"‿𝕩‿"printf"‿"%s"‿"$env"}
 
 RelPath ← •wdpath⊸•file.At
 SplitExt ← (∊⌾⌽ (∨`∘∧ + ¯2⊸×∘∧) =⟜'.')⊔⊢
