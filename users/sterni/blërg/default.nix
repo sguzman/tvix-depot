@@ -35,6 +35,8 @@ pkgs.runCommandNoCC "blerg"
   };
 }
   ''
+    BQN "$src/tests.bqn"
+
     libexec="$out/libexec/blërg"
     entrypoint="$libexec/blërg.bqn"
 

@@ -13,11 +13,9 @@ MkDirP ← •file.CreateDir⍟(¬•file.Exists)
 
 ⟨_join, StripRight, DropPrefix, AsciiDown, SplitChar⟩ ← •Import "string.bqn"
 ⟨R, LR, Execline, GetEnv⟩ ← •Import "run.bqn"
+⟨ParsePosDec⟩ ← •Import "integer.bqn"
 
 Slugify ← '-'⊸⊣⍟(('A'⊸≤ ∧ ≤⟜'z') ¬∘∨ "-_0123456789"⊸(⊑∊˜)⟜<)¨ AsciiDown
-
-ReadPosInt ← {(𝕨⊸×+⊣)´ ⌽'0'-˜𝕩} # ty leah2
-ReadPosDec ← 10⊸ReadPosInt
 
 RelPath ← •wdpath⊸•file.At
 SplitExt ← (∊⌾⌽ (∨`∘∧ + ¯2⊸×∘∧) =⟜'.')⊔⊢
@@ -38,7 +36,7 @@ j ← {
 
 # TODO(sterni): avoid argv limit by chunking
 Hdrs ← {LR "mhdr"‿"-dh"‿(':' _join 𝕨)∾𝕩}
-Dates ← {ReadPosDec¨ LR "mhdr"‿"-Dh"‿"Date"∾𝕩}
+Dates ← {ParsePosDec¨ LR "mhdr"‿"-Dh"‿"Date"∾𝕩}
 headerNames ← "X-Uniform-Type-Identifier"‿"X-Universally-Unique-Identifier"‿"Subject"
 
 MailNotesBackend ← {𝕊 config:
@@ -80,7 +78,7 @@ GitBackend ← {𝕊 config:
   # of the file. The author date is easier to arbitrarily change and survives
   # history rewrites. It could be interesting to ignore commits that touch
   # multiple files (especially treewide ones).
-  PathDate ← {ReadPosDec R GitCmd "log"‿"--date=unix"‿"--pretty=tformat:%ad"‿"-1"‿rev‿"--"‿𝕩}
+  PathDate ← {ParsePosDec R GitCmd "log"‿"--date=unix"‿"--pretty=tformat:%ad"‿"-1"‿rev‿"--"‿𝕩}
 
   Entries ⇐ {𝕤⋄
     blobs ← ∘‿2⥊@ SplitChar R GitCmd "ls-tree"‿"-zr"‿"--format=%(path)%x00%(objectname)"‿rev‿path
