@@ -1,6 +1,7 @@
 IsAsciiNum ⇐ ('0'⊸≤∧≤⟜'9')
 IsAlpha ⇐ (('a'⊸≤∧≤⟜'z')∨('A'⊸≤∧≤⟜'Z'))
 
+# TODO(sterni): replace with //users/sterni/blërg's version
 # based on leah2's function
 ReadInt ⇐ {
   𝕨 𝕊 𝕩: '-'=⊑𝕩? -𝕨 𝕊 1↓𝕩;
