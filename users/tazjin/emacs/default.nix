@@ -112,6 +112,7 @@ pkgs.makeOverridable
       tvlPackages.term-switcher
       tvlPackages.treecrumbs
       tvlPackages.tvl
+      tvlPackages.gptel-memory
 
       # Dynamic/native modules
       depot.users.tazjin.gio-list-apps
