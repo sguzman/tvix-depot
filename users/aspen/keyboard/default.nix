@@ -2,7 +2,7 @@
 
 with pkgs;
 
-let avrlibc = pkgsCross.avr.libcCross; in
+let avrlibc = pkgsCross.avr.libc; in
 
 rec {
   qmkSource = fetchgit {

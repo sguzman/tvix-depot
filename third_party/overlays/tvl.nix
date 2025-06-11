@@ -28,6 +28,16 @@ depot.nix.readTree.drvTargets {
     };
   };
 
+  # <nixpkgs/nixos> assumes that it can override this package so we need to wire this up again
+  nixos-rebuild-ng = lib.makeOverridable
+    (args: (super.nixos-rebuild-ng.override args).overridePythonAttrs (_: {
+      # For Nix < 2.18, nixos-rebuild-switch-ng intentionally executes different
+      # commands from what this test expects.
+      # https://github.com/NixOS/nixpkgs/pull/418572
+      disabledTests = [ "test_execute_nix_switch_build_target_host" ];
+    }))
+    { };
+
   nix_latest_stable = super.nix.override ({
     # flaky tests, long painful build, see https://github.com/NixOS/nixpkgs/pull/266443
     withAWS = false;
@@ -84,37 +94,52 @@ depot.nix.readTree.drvTargets {
 
       # Override telega sources to specific commits, and check its exact tdlib version requirement.
       checkedTelega =
-        esuper.telega.overrideAttrs (oldAttrs: {
-          version = "0.8.999"; # unstable
-          src = self.fetchFromGitHub {
-            owner = "zevlg";
-            repo = "telega.el";
-            rev = "ff06f58364375c96477561f265e3dbf55a8ad231";
-            sha256 = "0bircjqj2zm67zspsy2r76zygvkxq6y65f3bchlhhhj1rr19kalh";
-          };
+        esuper.telega.overrideAttrs (finalAttrs: oldAttrs:
+          let
+            # Find the actual tdlib version below without requiring any knowledge
+            # how it is actually wired up at the moment.
+            usedTdlibVersion = builtins.getAttr "version" (
+              lib.findFirst (drv: drv.pname == "tdlib")
+                (throw "BUG: checkedTelega: could not find tdlib in buildInputs")
+                finalAttrs.buildInputs
+            );
+          in
+          {
+            version = "0.8.999"; # unstable
+            src = self.fetchFromGitHub {
+              owner = "zevlg";
+              repo = "telega.el";
+              rev = "ff06f58364375c96477561f265e3dbf55a8ad231";
+              sha256 = "0bircjqj2zm67zspsy2r76zygvkxq6y65f3bchlhhhj1rr19kalh";
+            };
 
-          nativeBuildInputs = oldAttrs.nativeBuildInputs or [ ] ++ [
-            self.buildPackages.ripgrep
-          ];
+            buildInputs = builtins.map
+              (drv: if drv.pname == "tdlib" then self.tdlibForTelega else drv)
+              oldAttrs.buildInputs;
 
-          postPatch = ''
-            ${oldAttrs.postPatch or ""}
+            nativeBuildInputs = oldAttrs.nativeBuildInputs or [ ] ++ [
+              self.buildPackages.ripgrep
+            ];
 
-            requiredTdlibVersion="$(rg -o -r '$1' 'tdlib_version=v(.*)$' etc/Dockerfile)"
+            postPatch = ''
+              ${oldAttrs.postPatch or ""}
 
-            if [[ "$requiredTdlibVersion" != "${self.tdlib.version}" ]]; then
-                echo "nixpkgs tdlib version (${self.tdlib.version}) doesn't match expected $requiredTdlibVersion"
-                echo "ping tazjin if you see this message"
-                exit 1
-            fi
-          '';
-        });
+              requiredTdlibVersion="$(rg -o -r '$1' 'tdlib_version=v(.*)$' etc/Dockerfile)"
+
+              if [[ "$requiredTdlibVersion" != "${usedTdlibVersion}" ]]; then
+                  echo "nixpkgs or tvl overlay tdlib version (${usedTdlibVersion}) doesn't match expected $requiredTdlibVersion"
+                  echo "ping tazjin if you see this message"
+                  exit 1
+              fi
+            '';
+          }
+        );
     })
   );
 
   # Backpin tdlib to match telega (which doesn't support the latest version of
   # tdlib yet), reverting https://github.com/NixOS/nixpkgs/pull/388066
-  tdlib = super.tdlib.overrideAttrs (_: {
+  tdlibForTelega = self.tdlib.overrideAttrs (_: {
     version = "1.8.45";
     src = self.fetchFromGitHub {
       owner = "tdlib";
