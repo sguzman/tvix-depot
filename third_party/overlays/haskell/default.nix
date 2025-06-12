@@ -43,6 +43,20 @@ in
       pa-pretty = hsSelf.callPackage ./extra-pkgs/pa-pretty-0.1.1.0.nix { };
       pa-json = hsSelf.callPackage ./extra-pkgs/pa-json.nix { };
       pa-run-command = hsSelf.callPackage ./extra-pkgs/pa-run-command-0.1.0.0.nix { };
+
+
+      # https://github.com/eyeinsky/hfuse/pull/16
+      HFuse = haskellLib.overrideSrc
+        {
+          version = "foobar";
+          src = self.fetchFromGitHub {
+            owner = "Profpatsch";
+            repo = "hfuse";
+            rev = "d6d0aa743b8e5a7db79ba9ed74678672a9e8fb6d";
+            sha256 = "sha256-XZ+IEaWbASAU/DnLvaPLb8ivkHdTSHMvAyg5oL4LdWk=";
+          };
+        }
+        hsSuper.HFuse;
     };
   };
 

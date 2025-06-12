@@ -34,3 +34,7 @@ cradle:
       component: "lib:my-tools"
     - path: "./my-tools/exe/Copy.hs"
       component: "my-tools:exe:copy"
+    - path: "./sqlitefs/src"
+      component: "lib:sqlitefs"
+    - path: "./sqlitefs/Main.hs"
+      component: "sqlitefs:exe:sqlitefs"

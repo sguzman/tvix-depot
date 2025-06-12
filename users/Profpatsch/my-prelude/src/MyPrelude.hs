@@ -179,6 +179,7 @@ module MyPrelude
     module Data.Error,
     symbolText,
     unwrapErrorTree,
+    unwrapIOErrorTree,
   )
 where
 
@@ -918,3 +919,7 @@ symbolText = do
 -- | Like 'unwrapError', but for 'ErrorTree'. Will crash with an uncatchable exception if 'Left'.
 unwrapErrorTree :: (HasCallStack) => Either ErrorTree a -> a
 unwrapErrorTree e = e & first (newError . prettyErrorTree) & unwrapError
+
+-- | Like 'unwrapIOError', but for 'ErrorTree'. Will `throwIO` an uncatchable exception if 'Left'.
+unwrapIOErrorTree :: Either ErrorTree a -> IO a
+unwrapIOErrorTree e = e & first (newError . prettyErrorTree) & unwrapIOError

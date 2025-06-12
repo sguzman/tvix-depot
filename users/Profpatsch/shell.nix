@@ -57,6 +57,7 @@ pkgs.mkShell {
       h.xmonad-contrib
       h.hs-opentelemetry-sdk
       h.punycode
+      h.HFuse
     ]))
 
     pkgs.rustup

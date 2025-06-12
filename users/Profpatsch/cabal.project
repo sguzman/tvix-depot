@@ -12,3 +12,4 @@ packages:
   ./httzip/httzip.cabal
   ./my-xmonad/my-xmonad.cabal
   ./my-tools/my-tools.cabal
+  ./sqlitefs/sqlitefs.cabal

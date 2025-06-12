@@ -15,10 +15,14 @@ module Builder
     utf8LenientLazyT,
     intDecimalT,
     intDecimalB,
+    int64DecimalT,
+    int64DecimalB,
     integerDecimalT,
     integerDecimalB,
     naturalDecimalT,
     naturalDecimalB,
+    doubleDecimalT,
+    doubleDecimalB,
     scientificDecimalT,
     scientificDecimalB,
     intersperseT,
@@ -39,6 +43,7 @@ import Data.String
 import Data.Text.Lazy qualified as Text.Lazy
 import Data.Text.Lazy.Builder qualified as Text
 import Data.Text.Lazy.Builder.Int qualified as Text
+import Data.Text.Lazy.Builder.RealFloat qualified as Text
 import Data.Text.Lazy.Builder.Scientific qualified as Scientific.Text
 import MyPrelude
 
@@ -115,6 +120,12 @@ intDecimalT = TextBuilder Text.decimal
 intDecimalB :: BytesBuilder Int
 intDecimalB = BytesBuilder Bytes.intDec
 
+int64DecimalT :: TextBuilder Int64
+int64DecimalT = TextBuilder Text.decimal
+
+int64DecimalB :: BytesBuilder Int64
+int64DecimalB = BytesBuilder Bytes.int64Dec
+
 integerDecimalT :: TextBuilder Integer
 integerDecimalT = TextBuilder Text.decimal
 
@@ -126,6 +137,12 @@ naturalDecimalT = TextBuilder Text.decimal
 
 naturalDecimalB :: BytesBuilder Natural
 naturalDecimalB = toInteger >$< integerDecimalB
+
+doubleDecimalT :: TextBuilder Double
+doubleDecimalT = TextBuilder Text.realFloat
+
+doubleDecimalB :: BytesBuilder Double
+doubleDecimalB = BytesBuilder Bytes.doubleDec
 
 scientificDecimalT :: TextBuilder Scientific
 scientificDecimalT = TextBuilder Scientific.Text.scientificBuilder
