@@ -9,4 +9,4 @@ Minimum required table schema:
 - filename
 - filecontent
 
-that’s it. It will mount the files read-write. Forward-slashes are turned into directories.
+that’s it. If it is a table, it will be mounted read-write, if it as a VIEW, it is mounted read-only (because VIEWS cannot write into their underlying tables).Forward-slashes are turned into directories.
