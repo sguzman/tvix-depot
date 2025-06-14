@@ -15,7 +15,7 @@ let
 in
 {
   home.activation.screenshots = lib.hm.dag.entryAnywhere ''
-    $DRY_RUN_CMD mkdir -p $HOME/screenshots
+    run mkdir -p $HOME/screenshots
   '';
 
   programs.git = {
