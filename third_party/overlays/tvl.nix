@@ -92,6 +92,17 @@ depot.nix.readTree.drvTargets {
         };
       };
 
+      # TODO(tazjin): remove after https://github.com/karthink/gptel/pull/906 is merged
+      gptel = esuper.gptel.overrideAttrs (old: {
+        version = "0.9.8.5";
+        src = self.fetchFromGitHub {
+          owner = "tazjin";
+          repo = "gptel";
+          rev = "03c3b8f6c6bdb299943849ce87448d8585e7efe4";
+          sha256 = "0jfsinak5nyb1y03gxrw8jw92j2phzdx24i3xpg3iic669w1wbhg";
+        };
+      });
+
       # Override telega sources to specific commits, and check its exact tdlib version requirement.
       checkedTelega =
         esuper.telega.overrideAttrs (finalAttrs: oldAttrs:
