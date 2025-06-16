@@ -70,10 +70,13 @@ library
        base >=4.15 && <5
      , my-prelude
      , pa-label
+     , pa-error-tree
      , temporary
      , filepath
      , directory
      , process
+     , time
+     , text
      , optparse-simple
      , optparse-applicative
 
@@ -93,3 +96,11 @@ executable qr-code
       base,
       my-tools
     main-is: QrCode.hs
+
+executable camera
+    import: common-options
+    hs-source-dirs: exe
+    build-depends:
+      base,
+      my-tools
+    main-is: Camera.hs

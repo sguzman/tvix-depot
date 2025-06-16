@@ -16,6 +16,13 @@ let
         gtkdialog = "${depot.users.Profpatsch.gtkdialog}/bin/gtkdialog";
       };
     }
+    {
+      exeName = "camera";
+      toolsVar = "CAMERA_TOOLS";
+      exeTools = {
+        exiftool = "${pkgs.exiftool}/bin/exiftool";
+      };
+    }
   ];
 
   drv = pkgs.haskellPackages.mkDerivation {
@@ -27,6 +34,7 @@ let
       ./src/MyTools.hs
       ./exe/Copy.hs
       ./exe/QrCode.hs
+      ./exe/Camera.hs
     ];
 
     isLibrary = false;

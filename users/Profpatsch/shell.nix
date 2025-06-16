@@ -99,6 +99,10 @@ pkgs.mkShell {
       gtkdialog = "${depot.users.Profpatsch.gtkdialog}/bin/gtkdialog";
     };
 
+  CAMERA_TOOLS = builtins.toJSON
+    {
+      exiftool = "${pkgs.exiftool}/bin/exiftool";
+    };
 
   RUSTC_WRAPPER =
     let

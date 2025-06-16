@@ -72,6 +72,7 @@
 - ignore: { name: Fuse traverse/map }
 - ignore: { name: Fuse traverse_/map }
 - ignore: { name: Fuse traverse/<$> }
+- ignore: { name: Fuse foldMap/<&> }
 
 # this is silly, why would I use a special function if I can just (heh) `== Nothing`
 - ignore: { name: Use isNothing }
