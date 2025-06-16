@@ -47,12 +47,31 @@
   (eglot-send-changes-idle-time 0.3))
 
 (use-package gptel
+  :after (f)
   :custom
   (gptel-log-level 'info)
 
   :init
   (gptel-make-ollama "ollama"
-    :models '(gemma3:1b gemma3:4b qwen3:1.7b)))
+    :models '(gemma3:1b gemma3:4b qwen3:1.7b))
+
+  ;; aitunnel has a normalised interface to many models
+  ;; https://docs.aitunnel.ru/api/reference.html
+  (gptel-make-openai "aitunnel-private"
+    :stream t
+    :host "api.aitunnel.ru"
+    :header `(("Authorization" . ,(concat "Bearer " (string-trim (f-read "~/.aitunnel-token"))))
+              ("content-type" . "application/json"))
+    :models '(claude-opus-4
+              claude-sonnet-4
+              claude-3.7-sonnet
+              deepseek-r1-0528
+              gpt-4.1
+              o3
+              o3-pro
+              o1
+              gemini-2.5-pro-preview
+              gemini-2.5-flash-preview-05-20)))
 
 (use-package ht)
 
