@@ -18,7 +18,9 @@
 ;; Show me saved searches that I care about:
 (setq notmuch-saved-searches
       '((:name "inbox" :query "tag:inbox" :count-query "tag:inbox AND tag:unread" :key "i")
-        (:name "sent" :query "tag:sent" :key "t")
+        (:name "sent" :query "tag:sent")
+        (:name "arcanum" :query "tag:arcanum and tag:unread" :key "a")
+        (:name "startrek" :query "tag:startrek and tag:unread" :key "t")
         (:name "drafts" :query "tag:draft")))
 (setq notmuch-show-empty-saved-searches t)
 
@@ -40,7 +42,7 @@
       mail-envelope-from 'header)
 
 ;; Store sent mail in the correct folder per account
-(setq notmuch-maildir-use-notmuch-insert nil)
+(setq notmuch-maildir-use-notmuch-insert t)
 
 ;; I don't use drafts but I instinctively hit C-x C-s constantly, lets
 ;; handle that gracefully.
