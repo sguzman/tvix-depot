@@ -9,6 +9,7 @@ import Data.Error.Tree (errorTreeContext)
 import Data.List qualified as List
 import Database.SQLite.Simple (Connection, NamedParam ((:=)))
 import Database.SQLite.Simple qualified as Sqlite
+import Divisive
 import Label
 import MyLabel
 import MyPrelude
@@ -16,7 +17,7 @@ import Parse qualified
 import System.Exit (exitFailure)
 import System.Fuse hiding (ReadOnly, ReadWrite, WriteOnly)
 import System.Fuse qualified as Fuse
-import System.Posix (ByteCount, FileOffset, defaultFileFlags, groupWriteMode, ownerWriteMode)
+import System.Posix (ByteCount, DeviceID, FileMode, FileOffset, defaultFileFlags, groupWriteMode, ownerWriteMode)
 import System.Posix.Files
   ( groupReadMode,
     otherReadMode,
@@ -36,8 +37,10 @@ data ReadWrite
   = WriteOnly
   | ReadWrite
   | ReadOnly ReadOnlyReason
+  deriving stock (Show, Eq)
 
 data ReadOnlyReason = IsView | ModeRequested
+  deriving stock (Show, Eq)
 
 main :: IO ()
 main = do
@@ -66,10 +69,16 @@ main = do
               pure EnvReadOnly
 
     fuseMain
-      defaultFuseOps
+      defaultFuseOps'
         { fuseGetFileStat = fuseGetFileStat conn envReadOnly,
           fuseOpen = fuseOpen conn envReadOnly,
           fuseRead = fuseRead conn,
+          fuseCreateDevice = fuseCreateDevice conn,
+          fuseSynchronizeFile = fuseSynchronizeFile conn,
+          fuseFlush = fuseFlush conn,
+          fuseWrite = fuseWrite conn,
+          fuseRemoveLink = fuseRemoveLink conn,
+          fuseRelease = fuseRelease conn,
           fuseOpenDirectory = fuseOpenDirectory conn,
           fuseReadDirectory = fuseReadDirectory conn
         }
@@ -147,12 +156,86 @@ main = do
       putStderrLn ("fuseRead: " <> showToText (path, byteCount, offset))
       pure $ Right $ B.take (fromIntegral byteCount) $ B.drop (fromIntegral offset) state.content
 
+    fuseCreateDevice :: Connection -> FilePath -> EntryType -> FileMode -> DeviceID -> IO Errno
+    fuseCreateDevice conn path entryType mode dev = do
+      case entryType of
+        RegularFile -> do
+          putStderrLn $ "fuseCreateDevice: creating regular file: " <> showToText (path, mode, dev)
+          Sqlite.executeNamed
+            conn
+            "INSERT INTO files (filename, filecontent) VALUES (:path, :content) ON CONFLICT(filename) DO UPDATE SET filecontent = :content"
+            [":path" := (List.stripPrefix "/" path & fromMaybe path), ":content" := B.empty]
+          pure eOK
+        _ -> do
+          putStderrLn $ "fuseCreateDevice: cannot create device of type " <> showToText entryType <> " at path: " <> showToText path
+          pure eNOSYS
+
+    fuseSynchronizeFile :: Connection -> FilePath -> SyncType -> IO Errno
+    fuseSynchronizeFile _conn path _syncType = do
+      putStderrLn $ "fuseSynchronizeFile: " <> showToText (path)
+      pure eOK
+
+    fuseFlush :: Connection -> FilePath -> State -> IO Errno
+    fuseFlush _conn path state = do
+      putStderrLn $ "fuseFlush: " <> showToText (path, state)
+      pure eOK
+
+    fuseRelease :: Connection -> FilePath -> State -> IO ()
+    fuseRelease _conn path state = do
+      putStderrLn $ "fuseRelease: " <> showToText (path, state)
+      pure ()
+
+    fuseWrite :: Connection -> FilePath -> State -> ByteString -> FileOffset -> IO (Either Errno ByteCount)
+    fuseWrite conn path state bs offset = do
+      putStderrLn $ "fuseWrite: " <> showToText (path, state, bs, offset)
+
+      case state.readWrite of
+        ReadOnly reason -> do
+          putStderrLn [fmt|fuseWrite: cannot write to read-only file, reason: {show reason}|]
+          pure $ Left eROFS
+        WriteOnly -> write
+        ReadWrite -> write
+      where
+        write :: IO (Either Errno ByteCount)
+        write = do
+          -- putStderrLn $ "fuseWrite: writing " <> showToText (B.length bs) <> " bytes at offset " <> showToText offset
+
+          -- TODO: we are writing the whole file here, instead we should use the  blob API to write only the requested bytes.
+          let newContent =
+                buildBytes
+                  (dt3 #before bytesB #new bytesB #after bytesB)
+                  ( t3
+                      #before
+                      (B.take (fromIntegral offset) state.content)
+                      #new
+                      bs
+                      #after
+                      (B.drop (fromIntegral offset) state.content)
+                  )
+
+          -- TODO: catch sqlite errors and return appropriate Errno
+          Sqlite.executeNamed
+            conn
+            "INSERT INTO files (filename, filecontent) VALUES (:path, :newContent) ON CONFLICT(filename) DO UPDATE SET filecontent = :newContent"
+            [":newContent" := newContent, ":path" := (List.stripPrefix "/" path & fromMaybe path)]
+
+          pure $ Right (fromIntegral $ ByteString.length bs)
+
     fuseOpenDirectory :: Connection -> FilePath -> IO Errno
     fuseOpenDirectory _conn fp = do
       putStderrLn $ "fuseOpenDirectory: " <> showToText fp
       case fp of
         -- "/" -> return eOK
         _ -> pure eNOENT
+
+    fuseRemoveLink :: Connection -> FilePath -> IO Errno
+    fuseRemoveLink _conn path = do
+      putStderrLn $ "fuseRemoveLink: " <> showToText path
+      Sqlite.executeNamed
+        _conn
+        "DELETE FROM files WHERE filename = :path"
+        [":path" := (List.stripPrefix "/" path & fromMaybe path)]
+      pure eOK
 
     fuseReadDirectory :: Connection -> FilePath -> IO (Either Errno [(FilePath, FileStat)])
     -- fuseReadDirectory "/" = do
@@ -212,3 +295,90 @@ sqlDataToBytestring = \case
   Sqlite.SQLInteger i -> buildBytes int64DecimalB i
   Sqlite.SQLFloat f -> buildBytes doubleDecimalB f
   Sqlite.SQLNull -> B.empty
+
+-- | Empty \/ default versions of the FUSE operations.
+defaultFuseOps' :: FuseOperations State
+defaultFuseOps' =
+  FuseOperations
+    { fuseGetFileStat = \path -> do
+        putStderrLn $ "fuseGetFileStat not implemented: " <> showToText path
+        pure (Left eNOSYS),
+      fuseReadSymbolicLink = \path -> do
+        putStderrLn $ "fuseReadSymbolicLink not implemented: " <> showToText path
+        pure (Left eNOSYS),
+      fuseCreateDevice = \path entryType mode dev -> do
+        putStderrLn $ "fuseCreateDevice not implemented" <> showToText (path, entryType, mode, dev)
+        pure eNOSYS,
+      fuseCreateDirectory = \path mode -> do
+        putStderrLn $ "fuseCreateDirectory not implemented: " <> showToText (path, mode)
+        pure eNOSYS,
+      fuseRemoveLink = \path -> do
+        putStderrLn $ "fuseRemoveLink not implemented: " <> showToText path
+        pure eNOSYS,
+      fuseRemoveDirectory = \path -> do
+        putStderrLn $ "fuseRemoveDirectory not implemented: " <> showToText path
+        pure eNOSYS,
+      fuseCreateSymbolicLink = \target linkPath -> do
+        putStderrLn $ "fuseCreateSymbolicLink not implemented: " <> showToText (target, linkPath)
+        pure eNOSYS,
+      fuseRename = \oldPath newPath -> do
+        putStderrLn $ "fuseRename not implemented: " <> showToText (oldPath, newPath)
+        pure eNOSYS,
+      fuseCreateLink = \target linkPath -> do
+        putStderrLn $ "fuseCreateLink not implemented: " <> showToText (target, linkPath)
+        pure eNOSYS,
+      fuseSetFileMode = \path mode -> do
+        putStderrLn $ "fuseSetFileMode not implemented: " <> showToText (path, mode)
+        pure eNOSYS,
+      fuseSetOwnerAndGroup = \path owner group -> do
+        putStderrLn $ "fuseSetOwnerAndGroup not implemented: " <> showToText (path, owner, group)
+        pure eNOSYS,
+      fuseSetFileSize = \path size -> do
+        putStderrLn $ "fuseSetFileSize not implemented: " <> showToText (path, size)
+        pure eNOSYS,
+      fuseSetFileTimes = \path atime mtime -> do
+        putStderrLn $ "fuseSetFileTimes not implemented: " <> showToText (path, atime, mtime)
+        pure eNOSYS,
+      fuseOpen = \path mode flags -> do
+        putStderrLn $ "fuseOpen not implemented: " <> showToText (path, mode, flags)
+        pure (Left eNOSYS),
+      fuseRead = \path state byteCount offset -> do
+        putStderrLn $ "fuseRead not implemented: " <> showToText (path, state, byteCount, offset)
+        pure (Left eNOSYS),
+      fuseWrite = \path state bs offset -> do
+        putStderrLn $ "fuseWrite not implemented: " <> showToText (path, state, bs, offset)
+        pure (Left eNOSYS),
+      fuseGetFileSystemStats = \path -> do
+        putStderrLn $ "fuseGetFileSystemStats not implemented: " <> showToText path
+        pure (Left eNOSYS),
+      fuseFlush = \path state -> do
+        putStderrLn $ "fuseFlush not implemented: " <> showToText (path, state)
+        pure eOK,
+      fuseRelease = \path state -> do
+        putStderrLn $ "fuseRelease not implemented: " <> showToText (path, state)
+        pure (),
+      fuseSynchronizeFile = \path _syncType -> do
+        putStderrLn $ "fuseSynchronizeFile not implemented: " <> showToText (path)
+        pure eNOSYS,
+      fuseOpenDirectory = \path -> do
+        putStderrLn $ "fuseOpenDirectory not implemented: " <> showToText path
+        pure eNOSYS,
+      fuseReadDirectory = \path -> do
+        putStderrLn $ "fuseReadDirectory not implemented: " <> showToText path
+        pure (Left eNOSYS),
+      fuseReleaseDirectory = \path -> do
+        putStderrLn $ "fuseReleaseDirectory not implemented: " <> showToText path
+        pure eNOSYS,
+      fuseSynchronizeDirectory = \path _syncType -> do
+        putStderrLn $ "fuseSynchronizeDirectory not implemented: " <> showToText (path)
+        pure eNOSYS,
+      fuseAccess = \path mode -> do
+        putStderrLn $ "fuseAccess not implemented: " <> showToText (path, mode)
+        pure eNOSYS,
+      fuseInit = do
+        putStderrLn "fuseInit not implemented"
+        pure (),
+      fuseDestroy = do
+        putStderrLn "fuseDestroy not implemented"
+        pure ()
+    }
