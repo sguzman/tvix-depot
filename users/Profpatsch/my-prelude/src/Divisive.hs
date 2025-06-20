@@ -8,6 +8,31 @@ import GHC.Records (HasField (getField))
 import Label
 import MyLabel (LabelPrx (LabelPrx))
 
+-- | Interpolate a field from any record that has a field with the given label.
+-- This makes it possible to ergonomically build up records, something like a dual “do”-notation.
+--
+-- For example, if you have a contravariant TextBuilder that is also a semigroup, you can build up a record like this:
+--
+-- @
+-- bar _ = field #foo textT
+--   <> "foo"
+--   <> (field #bar naturalDecimalT)
+--   <> "x"
+--   <> (field #baz naturalDecimalT)
+-- @
+--
+-- and GHC will correctly infer the type signature as
+--
+-- @
+-- bar
+--   :: (HasField "foo" a Text,
+--       HasField "bar" a Natural,
+--       HasField "baz" a Natural)
+--   => p -> TextBuilder a
+-- @
+field :: forall f l a b. (Contravariant f, HasField l a b) => LabelPrx l -> f b -> f a
+field LabelPrx a = getField @l >$< a
+
 -- | Combine two divisibles into a struct with any two labelled fields.
 divide2 ::
   forall l1 l2 t1 t2 d r.
