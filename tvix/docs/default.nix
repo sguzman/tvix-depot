@@ -23,4 +23,8 @@ pkgs.stdenv.mkDerivation {
     cp -R $src/. .
     mdbook build -d $out
   '';
+
+  # 2025-06-25: mdbook-plantuml is broken in nixpkgs
+  # and this target otherwise is unused
+  meta.ci.skip = true;
 }

@@ -28,16 +28,6 @@ depot.nix.readTree.drvTargets {
     };
   };
 
-  # <nixpkgs/nixos> assumes that it can override this package so we need to wire this up again
-  nixos-rebuild-ng = lib.makeOverridable
-    (args: (super.nixos-rebuild-ng.override args).overridePythonAttrs (_: {
-      # For Nix < 2.18, nixos-rebuild-switch-ng intentionally executes different
-      # commands from what this test expects.
-      # https://github.com/NixOS/nixpkgs/pull/418572
-      disabledTests = [ "test_execute_nix_switch_build_target_host" ];
-    }))
-    { };
-
   nix_latest_stable = super.nix.override ({
     # flaky tests, long painful build, see https://github.com/NixOS/nixpkgs/pull/266443
     withAWS = false;
