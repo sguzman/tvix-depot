@@ -55,6 +55,9 @@ pkgs.makeOverridable
       elixir-mode
       elm-mode
       erlang
+      geiser
+      geiser-chez
+      gleam-ts-mode
       go-mode
       google-c-style
       gptel

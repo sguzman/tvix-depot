@@ -34,17 +34,19 @@ in
         amber
         bat
         btop
+        chez
+        config.tazjin.emacs.emacs # emacsclient
         curl
         ddcutil
         delve
         direnv
         dnsutils
         electrum
-        firefox
-        config.tazjin.emacs.emacs # emacsclient
+        erlang
         expect
         fd
         file
+        firefox
         gdb
         git
         gnupg
@@ -78,6 +80,7 @@ in
         pwgen
         quasselClient
         radicle-node
+        rebar3
         rink
         ripgrep
         rustup
