@@ -1,0 +1,137 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Repository Overview
+
+This is Profpatsch's personal development repository containing experimental projects and utilities. The philosophy is "optimize f\*\*\*ing around, in order to optimize finding out" - code here is explicitly "do not try at work" unless noted otherwise.
+
+## Development Environment
+
+### Primary Build System: Nix
+
+- Enter development environment: `nix-shell`
+- Individual projects have `default.nix` files for building
+- Environment variables are set in `shell.nix` (see DEPOT_ROOT, PROFPATSCH_ROOT)
+- You can build everything with `nix-build` by running `nix-build ~/depot -A users.Profpatsch.<package>`.
+
+### Multi-Package Haskell Project
+
+- Managed via `cabal.project` with 15+ packages
+- Interactive development: `cabal repl <package-name>`
+- Build all: `cabal build all`
+- Test all: `cabal test all`
+
+### Service Management (for whatcd-resolver)
+
+- Background services via ninja: `ninja run-services`
+- Main application: `ninja run`
+- Uses s6 for service supervision
+
+## Key Projects and Architecture
+
+### Core Libraries
+
+- **my-prelude**: Battle-tested Haskell prelude (30k+ lines in production)
+
+  - Provides "left-to-right Haskell" style utilities
+  - Contains modules for JSON, testing, errors, pretty printing
+
+- **netencode**: Custom serialization format (alternative to JSON/bencode)
+  - Human-readable, pipe-friendly format
+  - Supports nested records, sum types, scalars, lists
+
+### Applications
+
+- **whatcd-resolver**: Web service for torrent resolution
+
+  - Requires API keys and Transmission daemon setup
+  - Uses ninja build system with service management
+
+- **sqlitefs**: FUSE filesystem mounting SQLite tables as directories
+
+  - Read-write for tables, read-only for views
+
+- **lyric**: Music timing tools with VS Code extension
+  - TypeScript/Node.js based with MPV integration
+
+## Code Style and Standards
+
+### Haskell Conventions (enforced by .hlint.yaml)
+
+- **Left-to-right style**: Prefer `&`, `<&>`, `>>=` over backwards composition
+- **Explicit over clever**: Avoid point-free style, prefer explicit arguments
+- **Function naming**: Use `aToB` style instead of `B.fromA`
+- **Error handling**: Use Data.Error.Tree for structured error reporting
+- **Avoid "bad" functions**: No `fst`/`snd`, prefer pattern matching
+
+### Testing Framework
+
+- **Haskell**: hspec with `Test.hs` module for colorful diffs
+- **Property testing**: hedgehog for generators
+- **Database testing**: tmp-postgres for isolated tests
+
+### Build Commands by Project Type
+
+#### Haskell Projects
+
+```bash
+cabal repl <package>          # Interactive development
+cabal build <package>         # Build specific package
+cabal test <package>          # Run tests for package
+```
+
+#### Web Services (whatcd-resolver)
+
+```bash
+ninja run-services           # Start background services
+ninja run                    # Start main application
+```
+
+#### TypeScript Projects (lyric, declib)
+
+```bash
+ninja                        # Build TypeScript
+npm test                     # Run tests (if available)
+```
+
+## Important Environment Setup
+
+### whatcd-resolver Requirements
+
+- Transmission daemon must be running (can be forwarded from the server with ssh port forwarding)
+- API keys required (configured via environment)
+- Download directory: `/home/philip/tmp/a/seeding`
+
+### Tool Dependencies
+
+- QR code tools configured via `QR_CODE_TOOLS` JSON env var
+- Camera tools via `CAMERA_TOOLS` JSON env var
+- External tools like exiftool, pg_format available in shell
+
+## Common Development Patterns
+
+### Error Handling
+
+- Use `Data.Error.Tree` for collecting and displaying errors
+- `ValidationParseT` monad transformer for parsing with validation
+- Prefer explicit error types over exceptions
+
+### Module Structure
+
+- Libraries in `my-prelude` for reusable utilities
+- Applications in separate directories with their own cabal files
+- Shared utilities via the monorepo structure
+
+### Testing
+
+- Each package has its own test suite
+- Use hedgehog for property-based testing
+- Database tests use tmp-postgres for isolation
+
+## File Naming and Organization
+
+- Haskell: CamelCase modules following directory structure
+- TypeScript: kebab-case for files, camelCase for identifiers
+- Nix: kebab-case for derivation names
+- Each major component has its own directory with README.md
