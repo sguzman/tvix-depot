@@ -71,6 +71,51 @@ This is Profpatsch's personal development repository containing experimental pro
 - **Property testing**: hedgehog for generators
 - **Database testing**: tmp-postgres for isolated tests
 
+### Interactive Development with Tmux + GHCi
+
+For rapid iteration with long-running REPL sessions:
+
+```bash
+# Start tmux session with REPL
+tmux new-session -d -s project-repl
+tmux send-keys -t project-repl "cabal repl <package>" Enter
+
+# Wait and capture output
+sleep 3 && tmux capture-pane -t project-repl -p
+
+# Send commands to REPL
+tmux send-keys -t project-repl "COMMAND_HERE" Enter
+
+# Capture output after commands
+tmux capture-pane -t project-repl -p
+
+# Reload after file changes
+tmux send-keys -t project-repl ":reload" Enter
+
+# Kill session when done
+tmux kill-session -t project-repl
+```
+
+#### Multi-line Input with tmux send-keys
+
+When sending multi-line inputs to a tmux pane, use the following strategies:
+
+```bash
+# Option 1: Escape newlines with quotes
+tmux send-keys -t project-repl "long command with \
+multiple lines \
+and continuation" Enter
+
+# Option 2: Use single quoted string
+tmux send-keys -t project-repl '
+multiline
+input
+goes here
+' Enter
+```
+
+**Workflow**: Start session → Test functions → Edit files → `:reload` → Test again → Repeat
+
 ### Build Commands by Project Type
 
 #### Haskell Projects
