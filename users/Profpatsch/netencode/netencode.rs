@@ -198,11 +198,11 @@ pub fn text(s: String) -> T {
     T::Text(s)
 }
 
-pub fn t_from_stdin_or_die_user_error<'a>(prog_name: &'_ str) -> T {
+pub fn t_from_stdin_or_die_user_error<'a>(prog_name: &'_ str, allow_newline: bool) -> T {
     match t_from_stdin_or_die_user_error_with_rest(prog_name, &vec![]) {
         None => exec_helpers::die_user_error(prog_name, "stdin was empty"),
         Some((rest, t)) => {
-            if rest.is_empty() {
+            if rest.is_empty() || (allow_newline && rest == b"\n") {
                 t
             } else {
                 exec_helpers::die_user_error(

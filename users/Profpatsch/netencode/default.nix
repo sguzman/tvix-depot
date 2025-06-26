@@ -65,7 +65,7 @@ let
 
     fn main() {
       let (_, prog) = exec_helpers::args_for_exec("netencode-pretty", 0);
-      let t = netencode::t_from_stdin_or_die_user_error("netencode-pretty");
+      let t = netencode::t_from_stdin_or_die_user_error("netencode-pretty", true);
       match netencode_pretty::Pretty::from_u(t.to_u()).print_multiline(&mut std::io::stdout()) {
         Ok(()) => {},
         Err(err) => exec_helpers::die_temporary("netencode-pretty", format!("could not write to stdout: {}", err))
@@ -104,7 +104,7 @@ let
             Ok(f) => f,
             Err(_e) => exec_helpers::die_user_error("record-get", format!("The field name needs to be valid unicode"))
         };
-        let t = netencode::t_from_stdin_or_die_user_error("record-get");
+        let t = netencode::t_from_stdin_or_die_user_error("record-get", true);
         match (dec::RecordDot {field, inner: dec::AnyU }).dec(t.to_u()) {
             Ok(u) => encode(&mut std::io::stdout(), &u).expect("encoding to stdout failed"),
             Err(DecodeError(err)) => exec_helpers::die_user_error("record-get", err)
@@ -125,7 +125,7 @@ let
     use netencode::dec::{Record, Try, ScalarAsBytes, Decoder, DecodeError};
 
     fn main() {
-        let t = netencode::t_from_stdin_or_die_user_error("record-splice-env");
+        let t = netencode::t_from_stdin_or_die_user_error("record-splice-env", true);
         let (_, prog) = exec_helpers::args_for_exec("record-splice-env", 0);
         match Record(Try(ScalarAsBytes)).dec(t.to_u()) {
             Ok(map) => {
