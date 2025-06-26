@@ -135,6 +135,10 @@ Like \\[project-find-regexp], but always ask for a directory (defaulting to
 
 (use-package org
   :config
+  (setq org-html-doctype "html5"
+        org-html-html5-fancy t
+        org-html-postamble nil)
+
   (setq org-clock-persist 'history)
   (org-clock-persistence-insinuate)
 
