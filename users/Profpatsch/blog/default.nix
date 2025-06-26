@@ -12,56 +12,12 @@ let
   # TODO: use
   toplevel = [
     {
-      route = [ "notes" ];
-      name = "Notes";
-      page = { cssFile }: router cssFile;
-    }
-    {
       route = [ "projects" ];
       name = "Projects";
       # page = projects;
     }
   ];
 
-  # /notes/*
-  notes = [
-    {
-      route = [ "notes" "private-trackers-are-markets" ];
-      name = "Private bittorrent trackers are markets";
-      page = { cssFile }: markdownToHtml {
-        name = "private-trackers-are-markets";
-        markdown = ./notes/private-trackers-are-markets.md;
-        inherit cssFile;
-      };
-    }
-    {
-      route = [ "notes" "an-idealized-conflang" ];
-      name = "An Idealized Configuration Language";
-      page = { cssFile }: markdownToHtml {
-        name = "an-idealized-conflang";
-        markdown = ./notes/an-idealized-conflang.md;
-        inherit cssFile;
-      };
-    }
-    {
-      route = [ "notes" "rust-string-conversions" ];
-      name = "Converting between different String types in Rust";
-      page = { cssFile }: markdownToHtml {
-        name = "rust-string-conversions";
-        markdown = ./notes/rust-string-conversions.md;
-        inherit cssFile;
-      };
-    }
-    {
-      route = [ "notes" "preventing-oom" ];
-      name = "Preventing out-of-memory (OOM) errors on Linux";
-      page = { cssFile }: markdownToHtml {
-        name = "preventing-oom";
-        markdown = ./notes/preventing-oom.md;
-        inherit cssFile;
-      };
-    }
-  ];
 
   projects = [
     {
@@ -127,7 +83,7 @@ let
   ];
 
   # a cdb from route to a netencoded version of data for each route
-  router = cssFile: lib.pipe (notes ++ posts) [
+  router = cssFile: lib.pipe posts [
     (map (r: with depot.users.Profpatsch.lens;
     lib.pipe r [
       (over (field "route") mkRoute)
@@ -161,28 +117,7 @@ let
     "$1"
   ];
 
-  runExeclineStdout = name: args: cmd: depot.nix.runExecline name args ([
-    "importas"
-    "-ui"
-    "out"
-    "out"
-    "redirfd"
-    "-w"
-    "1"
-    "$out"
-  ] ++ cmd);
 
-  notes-index-html =
-    let o = fullRoute notes;
-    in ''
-      <ul>
-      ${scope o (o: ''
-        <li><a href="${str o.route}">${esc o.name}</a></li>
-      '')}
-      </ul>
-    '';
-
-  notes-index = pkgs.writeText "notes-index.html" notes-index-html;
 
   # A simple mustache-inspired string interpolation combinator
   # that takes an object and a template (a function from o to string)
@@ -267,17 +202,6 @@ let
     "TEMPLATE_DATA"
     [
       # TODO: factor this out of here, this is routing not serving
-      "ifelse"
-      [ bins.test "$path" "=" "/notes" ]
-      [
-        "export"
-        "content-type"
-        "text/html"
-        "export"
-        "serve-file"
-        notes-index
-        depot.users.Profpatsch.netencode.env-splice-record
-      ]
       "ifelse"
       [ bins.test "$path" "=" "/projects" ]
       [
@@ -393,21 +317,6 @@ let
     ''
   ];
 
-  capture-stdin = depot.nix.writers.rustSimple
-    {
-      name = "capture-stdin";
-      dependencies = [ depot.users.Profpatsch.execline.exec-helpers ];
-    } ''
-    extern crate exec_helpers;
-    use std::io::Read;
-    fn main() {
-      let (args, prog) = exec_helpers::args_for_exec("capture-stdin", 1);
-      let valname = &args[1];
-      let mut v : Vec<u8> = vec![];
-      std::io::stdin().lock().read_to_end(&mut v).unwrap();
-      exec_helpers::exec_into_args("capture-stdin", prog, vec![(valname, v)]);
-    }
-  '';
 
   # go from a list of path elements to an absolute route string
   mkRoute = route: "/" + lib.concatMapStringsSep "/" urlencodeAscii route;
@@ -471,8 +380,6 @@ depot.nix.readTree.drvTargets {
     router
     depotCgitLink
     site-server
-    notes-index
-    notes-index-html
     projects-index
     projects-index-html
     posts-index-html
