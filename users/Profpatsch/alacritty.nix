@@ -2,7 +2,8 @@
 
 let
   bins = depot.nix.getBins pkgs.alacritty [ "alacritty" ]
-    // depot.nix.getBins pkgs.coreutils [ "mkdir" "cp" "install" ];
+    // depot.nix.getBins pkgs.coreutils [ "mkdir" "cp" "install" "ls" "echo" ]
+    // depot.nix.getBins pkgs.gnused [ "sed" ];
 
   # https://github.com/alacritty/alacritty-theme
   themes = {
@@ -52,6 +53,42 @@ let
     sha256 = "sha256-x5QrtSXNc05DNexM+ZtRzd8T9FdthZUzjW/2uEBdRCk=";
   };
 
+
+  patchTheme = { themeName, patches }: depot.nix.writeExecline "patch-theme" { readNArgs = 1; } ([
+  ] ++ # apply the patches to the theme
+  (lib.pipe patches [
+    (lib.concatMap
+      (p: [
+        "if"
+        [ bins.sed "-ie" "s/${p.from}/${p.to}/" "\${1}/${themeName}.toml" ]
+      ]))
+  ]));
+
+  patchDayfox = patchTheme {
+    # replace the white colors in the theme with their foreground colors,
+    # because many applications use the white color in places where foreground
+    # should be used, but that does not work on a light terminal background
+    themeName = "dayfox";
+    patches = [
+
+      # normal white
+      {
+        from = ''white = "#f2e9e1"'';
+        to = ''white = "#908a85"'';
+      }
+      # bright white
+      {
+        from = ''white = "#f4ece6"'';
+        to = ''white = "#9f9791"'';
+      }
+      # dim white
+      {
+        from = ''white = "#cec6bf"'';
+        to = ''white = "#85827f"'';
+      }
+    ];
+  };
+
   alacritty-themes = depot.nix.runExecline "alacritty-themes-merged" { } [
     "importas"
     "out"
@@ -82,7 +119,13 @@ let
       "\${out}/themes"
       "$themes"
     ]
+    "if"
+    [
+      patchDayfox
+      "\${out}/themes"
+    ]
   ];
+
 in
 {
   inherit
