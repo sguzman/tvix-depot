@@ -133,17 +133,19 @@ Like \\[project-find-regexp], but always ask for a directory (defaulting to
 
 ;; org mode
 
-(setq org-clock-persist 'history)
-(org-clock-persistence-insinuate)
+(use-package org
+  :config
+  (setq org-clock-persist 'history)
+  (org-clock-persistence-insinuate)
 
-(let* ((org-folder (concat (getenv "HOME") "/files/sync/org"))
-       (org-archive-file (concat org-folder "/archive.org")))
-  (setq org-archive-location (concat org-archive-file "::")
-        org-agenda-files (remove org-archive-file
-                                 (directory-files-recursively org-folder "\\.org$"))
-        org-default-notes-file (concat org-folder "/inbox.org")
-        initial-buffer-choice (concat org-folder "/context.org")
-        org-refile-targets '((org-agenda-files . (:maxlevel . 4)))))
+  (let* ((org-folder (concat (getenv "HOME") "/files/sync/org"))
+         (org-archive-file (concat org-folder "/archive.org")))
+    (setq org-archive-location (concat org-archive-file "::")
+          org-agenda-files (remove org-archive-file
+                                   (directory-files-recursively org-folder "\\.org$"))
+          org-default-notes-file (concat org-folder "/inbox.org")
+          initial-buffer-choice (concat org-folder "/context.org")
+          org-refile-targets '((org-agenda-files . (:maxlevel . 4))))))
 
 ;; latex
 
@@ -206,6 +208,7 @@ Like \\[project-find-regexp], but always ask for a directory (defaulting to
 (setq ediff-split-window-function 'split-window-horizontally)
 
 (use-package evil
+  :after org
   :init
   (setq evil-want-integration t)
   (setq evil-want-keybinding nil)
