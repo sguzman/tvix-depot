@@ -28,6 +28,7 @@ let
       depot.users.Profpatsch.my-prelude
       pkgs.haskellPackages.HFuse
       pkgs.haskellPackages.sqlite-simple
+      pkgs.haskellPackages.hspec-hedgehog
     ];
 
     license = lib.licenses.mit;

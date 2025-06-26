@@ -13,6 +13,10 @@ module Test
     describe,
     it,
 
+    -- * Hspc types
+    SpecWith,
+    ActionWith,
+
     -- * Expectations
     Expectation,
     testOk,
@@ -57,9 +61,11 @@ import Data.Either
   )
 import Pretty
 import Test.Hspec
-  ( Expectation,
+  ( ActionWith,
+    Expectation,
     HasCallStack,
     Spec,
+    SpecWith,
     after,
     afterAll,
     afterAll_,
@@ -106,7 +112,7 @@ testOk = pure ()
 
 -- | Abort the test with an error message.
 -- If you want to display a Haskell type, use `errColored`.
-testErr :: HasCallStack => String -> Expectation
+testErr :: (HasCallStack) => String -> Expectation
 testErr = expectationFailure
 
 -- | Display a list of 'Err's as a colored error message

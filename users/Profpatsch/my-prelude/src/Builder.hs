@@ -6,6 +6,7 @@ module Builder
     buildBytes,
     buildBytesLazy,
     textT,
+    stringT,
     textLazyT,
     bytesB,
     bytesLazyB,
@@ -25,6 +26,7 @@ module Builder
     doubleDecimalB,
     scientificDecimalT,
     scientificDecimalB,
+    nominalDiffTimeSecondsT,
     intersperseT,
     intersperseB,
     padPrefixB,
@@ -45,6 +47,7 @@ import Data.Text.Lazy.Builder qualified as Text
 import Data.Text.Lazy.Builder.Int qualified as Text
 import Data.Text.Lazy.Builder.RealFloat qualified as Text
 import Data.Text.Lazy.Builder.Scientific qualified as Scientific.Text
+import Data.Time (NominalDiffTime)
 import MyPrelude
 
 newtype TextBuilder a = TextBuilder {unTextBuilder :: a -> Text.Builder}
@@ -57,6 +60,7 @@ instance Contravariant TextBuilder where
   contramap f (TextBuilder g) = TextBuilder $ g . f
 
 instance Divisible TextBuilder where
+  divide :: (a -> (b, c)) -> TextBuilder b -> TextBuilder c -> TextBuilder a
   divide f (TextBuilder bb) (TextBuilder bc) =
     TextBuilder $ \a -> let (b, c) = f a in bb b <> bc c
   conquer = TextBuilder $ \_ -> mempty
@@ -92,6 +96,9 @@ buildBytesLazy (BytesBuilder b) a = b a & Bytes.toLazyByteString
 
 textT :: TextBuilder Text
 textT = TextBuilder Text.fromText
+
+stringT :: TextBuilder String
+stringT = TextBuilder Text.fromString
 
 textLazyT :: TextBuilder Text.Lazy.Text
 textLazyT = TextBuilder Text.fromLazyText
@@ -150,8 +157,10 @@ scientificDecimalT = TextBuilder Scientific.Text.scientificBuilder
 scientificDecimalB :: BytesBuilder Scientific
 scientificDecimalB = BytesBuilder Scientific.Bytes.scientificBuilder
 
--- TODO: can these be abstracted over Divisible & Semigroup? Or something?
+nominalDiffTimeSecondsT :: TextBuilder NominalDiffTime
+nominalDiffTimeSecondsT = truncate @NominalDiffTime @Int >$< intDecimalT
 
+-- TODO: can these be abstracted over Divisible & Semigroup? Or something?
 intersperseT :: (forall b. TextBuilder b) -> TextBuilder a -> TextBuilder [a]
 intersperseT sep a = ((),) >$< intersperseT' sep a
 

@@ -73,9 +73,16 @@ library
      , pa-error-tree
      , sqlite-simple
      , direct-sqlite
+     , hedgehog
+     , hspec-hedgehog
+     , hspec
+     , directory
+     , time
      , HFuse
      , unix
      , bytestring
+     , containers
+     , text
 
 
 executable sqlitefs
