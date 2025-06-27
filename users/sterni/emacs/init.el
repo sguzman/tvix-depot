@@ -264,6 +264,7 @@ Like \\[project-find-regexp], but always ask for a directory (defaulting to
   (evil-define-key 'normal 'global (kbd "<leader>oa") 'org-agenda)
   (evil-define-key 'normal 'global (kbd "<leader>oc") 'org-capture)
   (evil-define-key 'normal 'org-mode-map (kbd "<leader>or") 'org-refile)
+  (evil-define-key 'normal 'org-mode-map (kbd "<leader>ota") 'org-table-align)
   (evil-define-key 'normal 'org-mode-map (kbd "<leader>oAA") 'org-archive-subtree)
   (evil-define-key 'normal 'org-mode-map (kbd "<leader>oAT") 'org-toggle-archive-tag))
 
