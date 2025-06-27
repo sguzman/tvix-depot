@@ -24,7 +24,7 @@ let
   # Builds the system on the remote machine
   deployScriptFor = { system, ... }@machine:
     pkgs.writeShellScript "remote-deploy-${system.name}" ''
-      set -eu
+      set -euo pipefail
 
       if [ $# != 1 ]; then
         printf 'usage: %s [USER@]HOST' "$0"
@@ -50,7 +50,11 @@ let
         ).drvPath
       }"
 
-      nix-copy-closure -s --gzip --to "$TARGET_HOST" "$DEPLOY_DRV"
+      copied="$(nix-store --export $(nix-store --query --requisites "$DEPLOY_DRV") \
+        | zstd -zc -T0 \
+        | ssh "$TARGET_HOST" "unzstd | nix-store --import" \
+        | wc -l)"
+      printf 'copied %s paths\n' "$copied" >&2
 
       readonly DEPLOY_OUT="$(ssh "$TARGET_HOST" "nix-store -r '$DEPLOY_DRV'")"
 
