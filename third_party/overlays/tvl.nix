@@ -98,8 +98,8 @@ depot.nix.readTree.drvTargets {
         src = self.fetchFromGitHub {
           owner = "tazjin";
           repo = "gptel";
-          rev = "03c3b8f6c6bdb299943849ce87448d8585e7efe4";
-          sha256 = "0jfsinak5nyb1y03gxrw8jw92j2phzdx24i3xpg3iic669w1wbhg";
+          rev = "8f8416b0b69fccfa559be4e05cb3214bd04edd6b";
+          sha256 = "1dxrqpd9siqd3yf5n4dwc03q23gjp7q07ay12hiw2z346zlszh6h";
         };
       });
 
