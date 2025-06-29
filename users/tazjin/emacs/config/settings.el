@@ -89,4 +89,19 @@
 ;; Transparently open compressed files
 (auto-compression-mode t)
 
+;; Make TRAMP go Brrr...
+;; https://coredumped.dev/2025/06/18/making-tramp-go-brrrr./
+(connection-local-set-profile-variables
+ 'remote-direct-async-process
+ '((tramp-direct-async-process . t)))
+
+(connection-local-set-profiles
+ '(:application tramp :protocol "scp")
+ 'remote-direct-async-process)
+
+(setq magit-tramp-pipe-stty-settings 'pty)
+
+(setq tramp-copy-size-limit (* 1024 1024) ;; 1MB
+      tramp-verbose 2)
+
 (provide 'settings)
