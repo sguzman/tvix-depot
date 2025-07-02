@@ -109,7 +109,8 @@ qrCodeMain = do
   tools <- readToolsJson (lbl #toolsEnvVar "QR_CODE_TOOLS") $ do
     qrencode <- readTool "qrencode"
     gtkdialog <- readTool "gtkdialog"
-    pure $ t2 #qrencode qrencode #gtkdialog gtkdialog
+    zbarcam <- readTool "zbarcam"
+    pure $ t3 #qrencode qrencode #gtkdialog gtkdialog #zbarcam zbarcam
 
   ((), run) <-
     simpleOptions
@@ -127,10 +128,36 @@ qrCodeMain = do
             ( do
                 Opts.strArgument (Opts.metavar "QR_TEXT")
             )
+          Opts.addCommand
+            "read"
+            "Read a QR code from camera"
+            ( \opts -> do
+                readQrCodeFromCamera tools opts
+            )
+            ( do
+                device <- Opts.strOption 
+                  ( Opts.long "device"
+                    <> Opts.metavar "DEVICE"
+                    <> Opts.value "/dev/video1"
+                    <> Opts.help "Video device to use (default: /dev/video1)"
+                  )
+                pure $ lbl #device device
+            )
+          Opts.addCommand
+            "generate"
+            "Generate a QR code and save to file"
+            ( \opts -> do
+                generateQrCode tools opts
+            )
+            ( do
+                qrText <- Opts.strArgument (Opts.metavar "QR_TEXT")
+                outputFile <- Opts.strArgument (Opts.metavar "OUTPUT_FILE")
+                pure $ t2 #qrText qrText #outputFile outputFile
+            )
       )
   run
 
-type QrTools = T2 "qrencode" Tool "gtkdialog" Tool
+type QrTools = T3 "qrencode" Tool "gtkdialog" Tool "zbarcam" Tool
 
 showQrCode :: QrTools -> Text -> IO ()
 showQrCode tools qrText = do
@@ -148,6 +175,18 @@ showQrCode tools qrText = do
 |]
     _ <- Proc.readProcess tools.gtkdialog.toolPath ["--stdin"] dialog
     pure ()
+
+readQrCodeFromCamera :: (HasField "device" opts FilePath) => QrTools -> opts -> IO ()
+readQrCodeFromCamera tools opts = do
+  let zbarcamArgs = ["-Sbinary", "--oneshot", "--raw", opts.device]
+  qrContent <- Proc.readProcess tools.zbarcam.toolPath zbarcamArgs ""
+  putStrLn $ qrContent & stringToText & Text.strip & textToString
+
+generateQrCode :: (HasField "qrText" opts Text, HasField "outputFile" opts FilePath) => QrTools -> opts -> IO ()
+generateQrCode tools opts = do
+  let qrencodeArgs = ["-s", "8", "-o", opts.outputFile, "-t", "PNG", "--", opts.qrText & textToString]
+  Proc.callProcess tools.qrencode.toolPath qrencodeArgs
+  putStrLn opts.outputFile
 
 cameraMain :: IO ()
 cameraMain = do

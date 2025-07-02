@@ -14,6 +14,7 @@ let
       exeTools = {
         qrencode = "${pkgs.qrencode}/bin/qrencode";
         gtkdialog = "${depot.users.Profpatsch.gtkdialog}/bin/gtkdialog";
+        zbarcam = "${pkgs.zbar}/bin/zbarcam";
       };
     }
     {
