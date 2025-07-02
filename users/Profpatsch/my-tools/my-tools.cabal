@@ -104,3 +104,11 @@ executable camera
       base,
       my-tools
     main-is: Camera.hs
+
+executable line-timer
+    import: common-options
+    hs-source-dirs: exe
+    build-depends:
+      base,
+      my-tools
+    main-is: LineTimer.hs

@@ -24,6 +24,11 @@ let
         exiftool = "${pkgs.exiftool}/bin/exiftool";
       };
     }
+    {
+      exeName = "line-timer";
+      toolsVar = "LINE_TIMER_TOOLS";
+      exeTools = { };
+    }
   ];
 
   drv = pkgs.haskellPackages.mkDerivation {
@@ -36,6 +41,7 @@ let
       ./exe/Copy.hs
       ./exe/QrCode.hs
       ./exe/Camera.hs
+      ./exe/LineTimer.hs
     ];
 
     isLibrary = false;

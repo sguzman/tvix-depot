@@ -55,6 +55,22 @@ This is Profpatsch's personal development repository containing experimental pro
 - **lyric**: Music timing tools with VS Code extension
   - TypeScript/Node.js based with MPV integration
 
+- **my-tools**: Collection of command-line utilities for everyday workflows
+  - **copy**: File template management with smart completion
+    - `copy template FILE NAME` - Create new file using existing file as template
+    - Prevents overwriting, provides intelligent filename suggestions
+  - **qr-code**: QR code generation and display  
+    - `qr-code show QR_TEXT` - Generate and display QR code in GUI dialog
+    - Uses qrencode + gtkdialog (configured via `QR_CODE_TOOLS` JSON env var)
+  - **camera**: Photo/video metadata management
+    - `camera set-creation-date copy-single-file FROM TO` - Copy creation dates between files
+    - `camera set-creation-date copy-dir SOURCE_DIR TARGET_FILES..` - Batch process by filename matching
+    - Essential for post-processing converted videos to restore original timestamps
+    - Uses exiftool (configured via `CAMERA_TOOLS` JSON env var)
+  - **Additional modules**: Form.hs (Brick TUI demo), Varlink.hs (protocol server implementation)
+  - **Architecture**: JSON env var tool configuration, my-prelude integration, optparse-simple CLI
+  - **Build**: Nix wraps executables with external tools, auto-generates shell completions
+
 ## Code Style and Standards
 
 ### Haskell Conventions (enforced by .hlint.yaml)

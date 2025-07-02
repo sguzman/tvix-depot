@@ -5,9 +5,11 @@ module MyTools where
 import Control.Applicative (some)
 import Control.Exception (Exception, IOException, throwIO)
 import Control.Exception.Base (try)
+import System.IO (isEOF, stdin, stdout, hSetBuffering, BufferMode(..))
 import Data.Error.Tree
 import Data.List qualified as List
 import Data.Text qualified as Text
+import Data.Time.Clock (UTCTime, getCurrentTime, diffUTCTime)
 import Data.Time.Clock.POSIX (POSIXTime, posixSecondsToUTCTime)
 import FieldParser qualified as Field
 import GHC.IO.Handle (hClose)
@@ -18,6 +20,7 @@ import Options.Applicative.Builder.Completer (requote)
 import Options.Applicative.Simple (simpleOptions)
 import Options.Applicative.Simple qualified as Opts
 import Options.Applicative.Types qualified as Opts.Types
+import Options.Applicative qualified as OptParse
 import Parse (Parse, fieldParser, runParse)
 import System.Directory qualified as Dir
 import System.Environment qualified
@@ -352,3 +355,38 @@ parseProcess parser cmd args input = do
   output <- Proc.readProcess cmd args input
   Parse.runParse [fmt|Cannot parse output of "{cmd}"|] parser output
     & unwrapIOErrorTree
+
+lineTimerMain :: IO ()
+lineTimerMain = do
+  () <- OptParse.execParser opts
+  -- Set proper buffering modes for line-by-line processing
+  hSetBuffering stdin LineBuffering
+  hSetBuffering stdout LineBuffering
+  lineTimerLoop Nothing
+  where
+    opts = OptParse.info (OptParse.helper <*> pure ())
+      ( OptParse.fullDesc
+      <> OptParse.progDesc "Prefix each line from stdin with timing information showing milliseconds since previous line"
+      <> OptParse.header "line-timer - time the intervals between lines"
+      )
+
+lineTimerLoop :: Maybe (UTCTime, Text) -> IO ()
+lineTimerLoop maybeBuffered = do
+  eof <- isEOF
+  if eof
+    then case maybeBuffered of
+      Nothing -> pure ()
+      Just (_, bufferedLine) -> putStrLn [fmt|0ms | {bufferedLine}|]
+    else do
+      line <- getLine <&> stringToText
+      currentTime <- getCurrentTime
+      case maybeBuffered of
+        Nothing -> 
+          -- First line, just buffer it (don't print yet)
+          lineTimerLoop (Just (currentTime, line))
+        Just (prevTime, bufferedLine) -> do
+          -- Output the buffered line with timing to current line
+          let diff = diffUTCTime currentTime prevTime
+              ms = round (diff * 1000) :: Integer
+          putStrLn [fmt|{ms}ms | {bufferedLine}|]
+          lineTimerLoop (Just (currentTime, line))
