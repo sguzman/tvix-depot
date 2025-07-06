@@ -70,6 +70,7 @@
               o3
               o3-pro
               o1
+              gpt-4o-search-preview
               gemini-2.5-pro-preview
               gemini-2.5-flash-preview-05-20)))
 

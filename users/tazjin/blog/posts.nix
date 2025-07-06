@@ -1,6 +1,12 @@
 # This file defines all the blog posts.
 [
   {
+    key = "trying-guix";
+    title = "Trying Guix: A Nixer's Impressions";
+    content = ./posts/trying-guix.md;
+    date = 1751824016;
+  }
+  {
     key = "reliably-switch-buffers";
     title = "Зачем reliably-switch-buffers?";
     content = ./posts/reliably-switch-buffers.md;
