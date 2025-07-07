@@ -6,11 +6,13 @@
 
 let
   inherit (pkgs) fetchFromGitHub;
-  inherit (pkgs.python3Packages) buildPythonPackage cryptography;
+  inherit (pkgs.python3Packages) buildPythonPackage cryptography setuptools;
 in
 buildPythonPackage (lib.fix (self: {
   pname = "python-broadlink";
   version = "0.13.2";
   src = ./.;
-  propagatedBuildInputs = [ cryptography ];
+  dependencies = [ cryptography ];
+  build-system = [ setuptools ];
+  pyproject = true;
 }))

@@ -8,7 +8,10 @@ let
     version = "0.1";
     src = ./.;
 
-    propagatedBuildInputs = [
+    pyproject = true;
+    build-system = [ python3Packages.setuptools ];
+
+    dependencies = [
       depot.third_party.python.broadlink
     ];
   };

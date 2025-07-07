@@ -94,7 +94,9 @@ let
     pythonPackages.buildPythonPackage {
       inherit name;
       src = srcTree;
-      propagatedBuildInputs = libraries pythonPackages;
+      pyproject = true;
+      build-system = [ buildPythonPackages.setuptools ];
+      dependencies = libraries pythonPackages;
       doCheck = false;
     };
 
