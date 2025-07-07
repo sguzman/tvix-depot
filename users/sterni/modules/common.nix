@@ -24,6 +24,7 @@ in
           "https://hydra.build"
         ];
         trusted-users = [ me ];
+        allowed-users = [ ];
       };
     };
     tvl.cache.enable = true;
@@ -72,7 +73,7 @@ in
     security.acme = {
       defaults.email = builtins.getAttr "email" (
         builtins.head (
-          builtins.filter (attrs: attrs.username == "sterni") depot.ops.users
+          builtins.filter ({ username, ... }: username == "sterni") depot.ops.users
         )
       );
       acceptTerms = true;
