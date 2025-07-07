@@ -36,6 +36,7 @@ This is Profpatsch's personal development repository containing experimental pro
 
   - Provides "left-to-right Haskell" style utilities
   - Contains modules for JSON, testing, errors, pretty printing
+  - See `.claude/CLAUDE-PROJECT-my-prelude.md` for detailed architecture and module documentation
 
 - **netencode**: Custom serialization format (alternative to JSON/bencode)
   - Human-readable, pipe-friendly format
@@ -47,6 +48,7 @@ This is Profpatsch's personal development repository containing experimental pro
 
   - Requires API keys and Transmission daemon setup
   - Uses ninja build system with service management
+  - See `.claude/CLAUDE-PROJECT-whatcd-resolver.md` for detailed architecture and migration notes
 
 - **sqlitefs**: FUSE filesystem mounting SQLite tables as directories
 
@@ -70,6 +72,54 @@ This is Profpatsch's personal development repository containing experimental pro
   - **Additional modules**: Form.hs (Brick TUI demo), Varlink.hs (protocol server implementation)
   - **Architecture**: JSON env var tool configuration, my-prelude integration, optparse-simple CLI
   - **Build**: Nix wraps executables with external tools, auto-generates shell completions
+
+## Specialist Agent System
+
+**IMPORTANT**: For specialized tasks, delegate to expert agents in the `.claude/` directory:
+
+### Agent Dispatch Rules
+
+**Git Operations** → **ALWAYS delegate to `.claude/CLAUDE-git.md`**
+- Creating any git commit
+- Analyzing git history
+- Commit message formatting
+- Git workflow questions
+
+### Agent Invocation Pattern
+```
+Use the Task tool to spawn specialist agent:
+"[Task description]. Follow the specialized guidance in .claude/CLAUDE-[agent].md."
+```
+
+**Example**:
+```
+Task: "Create a git commit for the new feature. Follow the depot commit conventions and scope format in .claude/CLAUDE-git.md."
+```
+
+### Git Workflow (Always Delegate)
+
+**CRITICAL**: All git operations must be delegated to `.claude/CLAUDE-git.md`
+
+The git agent ensures:
+- **72-character limit** enforcement for subject line
+- **Depot-wide conventions** from `../../docs/CONTRIBUTING.md`
+- **Proper scope format**: `users/Profpatsch/<project>`
+- **WHAT and WHY** explanation in commit body
+- Consistent git history practices
+
+### Quick Reference
+```
+feat(users/Profpatsch/<project>): description under 72 characters
+
+Explanation of WHAT the change does and WHY it was made, focusing
+on reasoning and problem context rather than listing changes.
+
+🤖 Generated with [Claude Code](https://claude.ai/code)
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+```
+
+**Always delegate git operations to the specialist agent!**
 
 ## Code Style and Standards
 

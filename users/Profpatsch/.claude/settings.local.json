@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add:*)",
+      "WebFetch(domain:docs.anthropic.com)",
+      "Bash(cabal build:*)",
+      "Bash(tmux capture-pane:*)",
+      "Bash(nix-build:*)",
+      "Bash(hoogle search:*)",
+      "Bash(rg:*)",
+      "Bash(git commit:*)"
+    ],
+    "deny": []
+  }
+}
