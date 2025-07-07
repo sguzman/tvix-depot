@@ -15,7 +15,8 @@ in
     time.timeZone = "Europe/Berlin";
 
     nix = {
-      package = pkgs.nix_2_3;
+      # Waiting on https://github.com/tvlfyi/nix/pull/5
+      package = pkgs.lix;
       settings = {
         trusted-public-keys = lib.mkAfter [
           "headcounter.org:/7YANMvnQnyvcVB6rgFTdb8p5LG1OTXaO+21CaOSBzg="
