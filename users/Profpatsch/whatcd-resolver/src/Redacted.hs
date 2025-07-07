@@ -959,21 +959,22 @@ mkRedactedApiRequest ::
     HasField "actionArgs" p [(ByteString, Maybe ByteString)]
   ) =>
   p ->
-  App Http.Request
+  App Http.RequestOptions
 mkRedactedApiRequest dat = do
   authKey <- getRedactedApiKey
   pure $
-    [fmt|https://redacted.sh/ajax.php|]
-      & Http.setRequestMethod "GET"
-      & Http.setQueryString (("action", Just dat.action) : dat.actionArgs)
-      & Http.setRequestHeader "Authorization" [authKey]
+    (Http.mkRequestOptions (t2 #method "GET" #host "redacted.sh"))
+      { Http.path = mkOptional ["ajax.php"],
+        Http.queryParams = mkOptional (("action", Just dat.action) : dat.actionArgs),
+        Http.headers = mkOptional [("Authorization", authKey)]
+      }
 
 httpTorrent ::
   Otel.Span ->
-  Http.Request ->
+  Http.RequestOptions ->
   App ByteString
-httpTorrent span req =
-  Http.httpBS req
+httpTorrent span reqOpts =
+  Http.executeRequestOptions reqOpts Nothing
     >>= assertM
       span
       ( \resp -> do

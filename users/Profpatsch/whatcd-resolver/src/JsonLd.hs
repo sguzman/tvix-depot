@@ -10,6 +10,7 @@ import Data.List qualified as List
 import Data.Map.Strict qualified as Map
 import Data.Set (Set)
 import Data.Set qualified as Set
+import Data.Text qualified as Text
 import Html qualified
 import Http
 import IHP.HSX.QQ (hsx)
@@ -17,9 +18,10 @@ import Json qualified
 import Label
 import MyPrelude
 import Network.HTTP.Types.URI qualified as Url
-import Network.URI (URI)
+import Network.URI (URI, uriAuthority, uriPath, uriPort, uriRegName, uriScheme)
 import Optional
 import Text.Blaze.Html (Html)
+import Text.Read qualified as Text.Read
 import Prelude hiding (span)
 
 -- | A recursive `json+ld` structure.
@@ -123,13 +125,33 @@ renderJsonld = \case
     schemaType t =
       let href :: Text = [fmt|https://schema.org/{t}|] in [hsx|<a href={href} target="_blank">{t}</a>|]
 
-httpGetJsonLd :: (URI, Http.Request) -> App Jsonld
-httpGetJsonLd (uri, req) = inSpan' "Fetch json+ld" $ \span -> do
+httpGetJsonLd :: URI -> App Jsonld
+httpGetJsonLd uri = inSpan' "Fetch json+ld" $ \span -> do
   addAttribute span "json+ld.targetUrl" (uri & showToText)
+  let scheme = case uriScheme uri of
+        "https:" -> "https"
+        "http:" -> "http"
+        _ -> "https"
+  let host = uriAuthority uri & maybe "" uriRegName & stringToText
+  let port =
+        uriAuthority uri
+          >>= (uriPort >>> \p -> if null p then Nothing else Text.Read.readMaybe (drop 1 p))
+            & fromMaybe (if scheme == "https" then 443 else 80)
+  let pathParts =
+        uriPath uri
+          & stringToText
+          & Text.dropWhile (== '/')
+          & Text.splitOn "/"
+          & filter (not . Text.null)
+  let baseOpts = Http.mkRequestOptions (T2 (label @"method" "GET") (label @"host" host))
+  let reqOpts =
+        baseOpts
+          { Http.port = mkOptional port,
+            Http.path = mkOptional pathParts,
+            Http.usePlainHttp = mkOptional (scheme /= "https"),
+            Http.headers = mkOptional [("Accept", "application/ld+json")]
+          }
   httpJson
     (mkOptional (label @"contentType" "application/ld+json"))
     jsonldParser
-    ( req
-        & Http.setRequestMethod "GET"
-        & Http.setRequestHeader "Accept" ["application/ld+json"]
-    )
+    reqOpts

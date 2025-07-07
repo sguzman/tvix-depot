@@ -257,12 +257,10 @@ htmlUi = do
                        do
                          HtmlWithQueryArgs
                            ( label @"target"
-                               <$> ( (singleQueryArgument "target" Field.utf8 >>> textToURI)
-                                       & Parse.andParse uriToHttpClientRequest
-                                   )
+                               <$> (singleQueryArgument "target" Field.utf8 >>> textToURI)
                            )
                            ( \dat _span -> do
-                               jsonld <- httpGetJsonLd (dat.queryArgs.target)
+                               jsonld <- httpGetJsonLd dat.queryArgs.target
                                pure $ renderJsonld jsonld
                            )
                      ),

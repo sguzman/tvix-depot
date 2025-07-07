@@ -4,10 +4,11 @@
 module Http
   ( textToURI,
     uriToHttpClientRequest,
-    doRequestJson,
     RequestOptions (..),
     mkRequestOptions,
     httpJson,
+    requestOptionsToXhCommand,
+    executeRequestOptions,
     Http.httpBS,
     Http.Request,
     Http.setRequestMethod,
@@ -26,6 +27,7 @@ import Control.Exception (Exception (..), SomeException)
 import Control.Monad.Catch.Pure (runCatch)
 import Data.Aeson qualified as Json
 import Data.Aeson.BetterErrors qualified as Json
+import Data.ByteString qualified as ByteString
 import Data.CaseInsensitive (CI (original))
 import Data.Char qualified as Char
 import Data.Error.Tree
@@ -44,6 +46,7 @@ import Network.HTTP.Client
 import Network.HTTP.Client qualified as Http
 import Network.HTTP.Simple qualified as Http
 import Network.HTTP.Types.Status (Status (..))
+import Network.HTTP.Types.URI qualified as URI
 import Network.URI (URI, parseURI)
 import Network.Wai.Parse qualified as Wai
 import Optional
@@ -89,12 +92,22 @@ uriToHttpClientRequest =
       Nothing -> Left some
       Just e -> Right e
 
+-- | HTTP request options that can be printed and converted to executable bash commands.
+-- This is a printable alternative to the opaque Http.Request type.
 data RequestOptions = RequestOptions
-  { method :: ByteString,
+  { -- | HTTP method (GET, POST, etc.)
+    method :: ByteString,
+    -- | Host name (e.g. "redacted.sh")
     host :: Text,
+    -- | Port number (defaults to 80 for HTTP, 443 for HTTPS)
     port :: Optional Int,
+    -- | Path segments (e.g. ["api", "v1", "user"] becomes "/api/v1/user")
     path :: Optional [Text],
+    -- | Query parameters (e.g. [("action", Just "browse"), ("format", Just "json")])
+    queryParams :: Optional [(ByteString, Maybe ByteString)],
+    -- | HTTP headers
     headers :: Optional [Http.Header],
+    -- | Use plain HTTP instead of HTTPS (defaults to False)
     usePlainHttp :: Optional Bool
   }
 
@@ -105,6 +118,7 @@ mkRequestOptions opts =
       port = defaults,
       host = opts.host,
       path = defaults,
+      queryParams = defaults,
       headers = defaults,
       usePlainHttp = defaults
     }
@@ -115,12 +129,12 @@ httpJson ::
   ) =>
   (Optional (Label "contentType" ByteString)) ->
   Json.Parse ErrorTree b ->
-  Http.Request ->
+  RequestOptions ->
   m b
-httpJson opts parser req = inSpan' "HTTP Request (JSON)" $ \span -> do
+httpJson opts parser reqOpts = inSpan' "HTTP Request (JSON)" $ \span -> do
   let opts' = opts.withDefault (label @"contentType" "application/json")
   let go =
-        Http.httpBS req
+        executeRequestOptions reqOpts Nothing
           >>= ( \resp -> do
                   let statusCode = resp & Http.responseStatus & (.statusCode)
                       contentType =
@@ -184,31 +198,6 @@ httpJson opts parser req = inSpan' "HTTP Request (JSON)" $ \span -> do
             )
         Right a -> pure a
 
-doRequestJson ::
-  (MonadOtel m) =>
-  RequestOptions ->
-  Enc.Enc ->
-  m (Response ByteString)
-doRequestJson opts val = inSpan' "HTTP Request (JSON)" $ \span -> do
-  addAttribute span "request.xh" (requestToXhCommandLine opts val)
-  resp <-
-    defaultRequest {secure = not (opts & optsUsePlainHttp)}
-      & Http.setRequestHost (opts & optsHost)
-      & Http.setRequestPort (opts & optsPort)
-      -- TODO: is this automatically escaped by the library?
-      & Http.setRequestPath (opts & optsPath)
-      & Http.setRequestHeaders (opts & optsHeaders)
-      & Http.setRequestMethod opts.method
-      & Http.setRequestBodyLBS (Enc.encToBytesUtf8Lazy val)
-      & Http.httpBS
-  let code = resp & Http.getResponseStatus & (.statusCode)
-  let msg = resp & Http.getResponseStatus & (.statusMessage) & bytesToTextUtf8Lenient
-  addAttribute
-    span
-    "request.response.status"
-    ([fmt|{code} {msg}|] :: Text)
-  pure resp
-
 optsHost :: RequestOptions -> ByteString
 optsHost opts =
   if opts.host & Text.isAscii
@@ -227,20 +216,35 @@ optsPath opts = opts.path.withDefault [] & Text.intercalate "/" & ("/" <>) & tex
 optsHeaders :: RequestOptions -> [Http.Header]
 optsHeaders opts = opts.headers.withDefault []
 
--- | Create a string that can be pasted on the command line to invoke the same HTTP request via the `xh` tool (curl but nicer syntax)
-requestToXhCommandLine :: RequestOptions -> Enc.Enc -> Text
-requestToXhCommandLine opts val = do
+optsQueryParams :: RequestOptions -> [(ByteString, Maybe ByteString)]
+optsQueryParams opts = opts.queryParams.withDefault []
+
+-- | General version that handles both GET and POST requests
+requestOptionsToXhCommand :: RequestOptions -> Maybe Enc.Enc -> Text
+requestOptionsToXhCommand opts mVal = do
   let protocol = if opts & optsUsePlainHttp then "http" :: Text else "https"
-  let url = [fmt|{protocol}://{opts & optsHost}:{opts & optsPort}{opts & optsPath}|]
+  let baseUrl = [fmt|{protocol}://{opts & optsHost}:{opts & optsPort}{opts & optsPath}|]
+  let queryString = case opts & optsQueryParams of
+        [] -> ""
+        params -> "?" <> (params & map encodeParam & Text.intercalate "&")
+  let url = baseUrl <> queryString
   let headers = opts & optsHeaders <&> \(hdr, v) -> hdr.original <> ":" <> v
+  let method = opts.method & bytesToTextUtf8Lenient
 
   prettyArgsForBash $
     mconcat
-      [ ["xh", url],
+      [ ["xh", method, url],
         headers <&> bytesToTextUtf8Lenient,
-        ["--raw"],
-        [val & Enc.encToBytesUtf8 & bytesToTextUtf8Lenient]
+        case mVal of
+          Just val -> ["--raw", val & Enc.encToBytesUtf8 & bytesToTextUtf8Lenient]
+          Nothing -> []
       ]
+  where
+    encodeParam (key, mValue) = case mValue of
+      Just value ->
+        bytesToTextUtf8Lenient (URI.urlEncode True key) <> "=" <> bytesToTextUtf8Lenient (URI.urlEncode True value)
+      Nothing ->
+        bytesToTextUtf8Lenient (URI.urlEncode True key)
 
 -- | Pretty print a command line in a way that can be copied to bash.
 prettyArgsForBash :: [Text] -> Text
@@ -266,3 +270,54 @@ simpleBashEscape t = do
     -- If there is a single quote in the word,
     -- close the single quoted word, add a single quote, open the word again
     escapeSingleQuote t' = "'" <> Text.replace "'" "'\\''" t' <> "'"
+
+-- | Execute an HTTP request from RequestOptions with OpenTelemetry tracing and bash command
+executeRequestOptions ::
+  (MonadOtel m) =>
+  RequestOptions ->
+  Maybe Enc.Enc ->
+  m (Http.Response ByteString)
+executeRequestOptions opts mVal = inSpan'
+  [fmt|HTTP {opts.method & bytesToTextUtf8Lenient} {opts.host}|]
+  $ \span -> do
+    addAttribute span "http.method" (opts.method & bytesToTextUtf8Lenient)
+    addAttribute
+      span
+      "http.url"
+      ( let protocol = if opts & optsUsePlainHttp then "http" :: Text else "https"
+            baseUrl = [fmt|{protocol}://{opts & optsHost}:{opts & optsPort}{opts & optsPath}|]
+            queryString = case opts & optsQueryParams of
+              [] -> ""
+              params -> "?" <> (params & map encodeParam & Text.intercalate "&")
+         in baseUrl <> queryString
+      )
+    addAttribute span "http.request.host" opts.host
+    addAttribute span "http.request.scheme" (if opts & optsUsePlainHttp then "http" :: Text else "https")
+    addAttribute span "http.request.bash_command" (requestOptionsToXhCommand opts mVal)
+    let req = buildHttpRequest opts mVal
+    resp <- Http.httpBS req
+    let statusCode = resp & Http.responseStatus & (.statusCode)
+    let statusMessage = resp & Http.responseStatus & (.statusMessage) & bytesToTextUtf8Lenient
+    addAttribute span "http.response.status_code" statusCode
+    addAttribute span "http.response.status_text" statusMessage
+    addAttribute span "http.response.body_size" (resp & Http.responseBody & ByteString.length)
+    pure resp
+  where
+    encodeParam (key, mValue) = case mValue of
+      Just value ->
+        bytesToTextUtf8Lenient (URI.urlEncode True key) <> "=" <> bytesToTextUtf8Lenient (URI.urlEncode True value)
+      Nothing ->
+        bytesToTextUtf8Lenient (URI.urlEncode True key)
+    buildHttpRequest :: RequestOptions -> Maybe Enc.Enc -> Http.Request
+    buildHttpRequest opts' mVal' =
+      let baseReq =
+            defaultRequest {secure = not (opts' & optsUsePlainHttp)}
+              & Http.setRequestHost (opts' & optsHost)
+              & Http.setRequestPort (opts' & optsPort)
+              & Http.setRequestPath (opts' & optsPath)
+              & Http.setRequestHeaders (opts' & optsHeaders)
+              & Http.setRequestMethod opts'.method
+              & Http.setQueryString (opts' & optsQueryParams)
+       in case mVal' of
+            Just val -> Http.setRequestBodyLBS (Enc.encToBytesUtf8Lazy val) baseReq
+            Nothing -> baseReq
