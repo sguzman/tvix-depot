@@ -188,7 +188,7 @@ parseJbovlasteXml xml =
                     >>> do
                       (attribute "from" >>> Parse.exactly showToText "lojban")
                     *> (attribute "to" >>> Parse.exactly showToText "English")
-                    *> Cat.id
+                    *> identity
                 )
                 <&> (\x -> x.elementNodes <&> nodeElementMay)
             )
@@ -197,7 +197,7 @@ parseJbovlasteXml xml =
       element "valsi"
         >>> do
           let subNodes =
-                ( Cat.id
+                ( identity
                     <&> (.elementNodes)
                     <&> mapMaybe nodeElementMay
                 )

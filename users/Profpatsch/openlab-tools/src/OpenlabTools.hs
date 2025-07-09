@@ -355,7 +355,7 @@ readOpenlabWikiCalendar =
                   dateSpec' <- lmap (.spanText) dateSpec
                   pure $ t2 #attrs attrs' #dateSpec dateSpec'
                 heading <- lmap (.sectionTags) $ Parse.name "section heading" headerText
-                body <- lmap (.sectionTags) Cat.id <&> skipTag
+                body <- lmap (.sectionTags) identity <&> skipTag
                 pure $
                   OpenlabWikiCalendarIcal
                     { since = span.attrs.since,

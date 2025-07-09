@@ -195,7 +195,7 @@ integralToNatural =
 
 -- | Parse any integral to an 'Integer'. This can never fail, but is here to mirror 'integralToNatural'.
 integralToInteger :: (Integral i) => FieldParser' err i Integer
-integralToInteger = lmap (fromIntegral @_ @Integer) Cat.id
+integralToInteger = lmap (fromIntegral @_ @Integer) identity
 
 -- | An arbitrary-precision number in scientific notation.
 scientific :: FieldParser Text Scientific
@@ -495,7 +495,7 @@ separatedBy ::
   FieldParserDesc Text to ->
   FieldParser' ErrorTree Text [to]
 separatedBy separator displayValOnErr innerParser =
-  ( Cat.id
+  ( identity
       & rmap (Text.splitOn separator)
       & rmap
         ( \case

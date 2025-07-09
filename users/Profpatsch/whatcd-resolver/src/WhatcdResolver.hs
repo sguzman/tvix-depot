@@ -144,7 +144,7 @@ htmlUi = do
                          )
                      ),
                      ( "redacted-search",
-                       HtmlStream (label @"searchstr" <$> singleQueryArgument "searchstr" Cat.id) $
+                       HtmlStream (label @"searchstr" <$> singleQueryArgument "searchstr" identity) $
                          \dat _span ->
                            ( pure $ htmlPageChrome ourHtmlIntegrities [fmt|whatcd-resolver – Search – {dat.queryArgs.searchstr & bytesToTextUtf8Lenient}|],
                              do

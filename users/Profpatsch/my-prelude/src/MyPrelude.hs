@@ -41,6 +41,7 @@ module MyPrelude
 
     -- * Control flow
     doAs,
+    identity,
     (&),
     (<&>),
     (<|>),
@@ -278,6 +279,10 @@ import Validation
 -- @
 doAs :: forall m a. m a -> m a
 doAs = id
+
+-- | 'Category.id', an abstracted 'id`'. Can be used with 'Category.>>>', e.g. for our parsers.
+identity :: (Category c) => c a a
+identity = Category.id
 
 -- | Forward-applying 'contramap', like '&'/'$' and '<&>'/'<$>' but for '>$<'.
 (>&<) :: (Contravariant f) => f b -> (a -> b) -> f a

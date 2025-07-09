@@ -342,8 +342,8 @@ registerFormValidate = do
       aEqB
         "password_repeated"
         "The two password fields must be the same"
-        (Compose $ Multipart.field' "password" Cat.id)
-        (\field -> Compose $ Multipart.field' field Cat.id)
+        (Compose $ Multipart.field' "password" identity)
+        (\field -> Compose $ Multipart.field' field identity)
     pure $ T2 email (label @"password" password)
   where
     aEqB field validateErr fCompare fValidate =
