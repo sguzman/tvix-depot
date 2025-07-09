@@ -1009,7 +1009,7 @@ redactedApiRequestJson ::
 redactedApiRequestJson span dat parser = do
   addAttribute span "redacted.request" (toOtelJsonAttr (T2 (getLabel @"action" dat) (getLabel @"actionArgs" dat)))
   mkRedactedApiRequest dat
-    >>= Http.httpJson defaults parser
+    >>= Http.httpJsonWithRateLimit defaults parser
 
 test :: App ()
 test =

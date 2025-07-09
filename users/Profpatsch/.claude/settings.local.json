@@ -8,7 +8,15 @@
       "Bash(nix-build:*)",
       "Bash(hoogle search:*)",
       "Bash(rg:*)",
-      "Bash(git commit:*)"
+      "Bash(tmux send-keys:*)",
+      "Search(//nix/store/*-doc/share/doc/*/html/*)",
+      "Bash(tmux new-session:*)",
+      "WebFetch(domain:localhost)",
+      "Bash(cabal test:*)",
+      "Bash(tmux list-sessions:*)",
+      "Bash(tmux kill-session -t hoogle-docs)",
+      "Bash(grep:*)",
+      "Bash(find:*)"
     ],
     "deny": []
   }

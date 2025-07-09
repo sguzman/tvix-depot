@@ -5,7 +5,7 @@ author:             Profpatsch
 maintainer:         mail@profpatsch.de
 
 library
-    exposed-modules:          ReverseHaskellDeps.hs
+    exposed-modules:          ReverseHaskellDeps
 
     build-depends:
         base >=4.15 && <5,

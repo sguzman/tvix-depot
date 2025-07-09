@@ -4,9 +4,12 @@
 module Http
   ( textToURI,
     uriToHttpClientRequest,
+    uriToRequestOptions,
+    uriToRequestOptionsGet,
     RequestOptions (..),
     mkRequestOptions,
-    httpJson,
+    httpJsonWithRateLimit,
+    requestOptionsUrlPretty,
     requestOptionsToXhCommand,
     executeRequestOptions,
     Http.httpBS,
@@ -23,14 +26,17 @@ module Http
 where
 
 import AppT
+import Builder
 import Control.Exception (Exception (..), SomeException)
 import Control.Monad.Catch.Pure (runCatch)
 import Data.Aeson qualified as Json
 import Data.Aeson.BetterErrors qualified as Json
 import Data.ByteString qualified as ByteString
+import Data.ByteString.Builder qualified as Builder
 import Data.CaseInsensitive (CI (original))
 import Data.Char qualified as Char
 import Data.Error.Tree
+import Data.Functor.Contravariant
 import Data.List qualified as List
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Ord (clamp)
@@ -41,13 +47,14 @@ import FieldParser qualified as Field
 import Json qualified
 import Json.Enc qualified as Enc
 import Label
+import MyLabel
 import MyPrelude
 import Network.HTTP.Client
 import Network.HTTP.Client qualified as Http
 import Network.HTTP.Simple qualified as Http
 import Network.HTTP.Types.Status (Status (..))
-import Network.HTTP.Types.URI qualified as URI
-import Network.URI (URI, parseURI)
+import Network.HTTP.Types.URI (urlEncodeBuilder)
+import Network.URI (URI, parseURI, uriAuthority, uriPath, uriPort, uriRegName, uriScheme)
 import Network.Wai.Parse qualified as Wai
 import Optional
 import Parse (Parse)
@@ -92,6 +99,56 @@ uriToHttpClientRequest =
       Nothing -> Left some
       Just e -> Right e
 
+-- | Parse a URI into RequestOptions with sensible defaults.
+uriToRequestOptionsGet :: Parse URI RequestOptions
+uriToRequestOptionsGet = uriToRequestOptions (t2 #method "GET" #headers [])
+
+-- | Parse a URI into RequestOptions with custom method and headers.
+uriToRequestOptions :: (HasField "method" opts ByteString, HasField "headers" opts [Http.Header]) => opts -> Parse URI RequestOptions
+uriToRequestOptions opts =
+  Parse.mkParseNoContext $ \uri -> do
+    scheme <- parseScheme uri
+    (host, port) <- parseAuthority uri scheme
+    pathParts <- parsePath uri
+
+    let baseOpts = mkRequestOptions (t2 #method opts.method #host host)
+    pure $
+      baseOpts
+        { port = mkOptional port,
+          path = mkOptional pathParts,
+          usePlainHttp = mkOptional (scheme /= "https"),
+          headers = mkOptional opts.headers
+        }
+  where
+    parseScheme uri = case Network.URI.uriScheme uri of
+      "https:" -> Right "https"
+      "http:" -> Right "http"
+      "" -> Left [fmt|URI missing scheme: {uri & showToText}|]
+      other -> Left [fmt|Unsupported URI scheme: {other}|]
+
+    parseAuthority uri scheme = case Network.URI.uriAuthority uri of
+      Just auth -> do
+        let host = Network.URI.uriRegName auth & stringToText
+        port <- case Network.URI.uriPort auth of
+          "" -> Right (if scheme == "https" then 443 else 80)
+          portStr ->
+            portStr
+              & drop 1
+              & stringToText
+              & Field.runFieldParser (Field.decimalNatural >>> Field.integralToInteger >>> Field.bounded @Int "port number")
+              & first (\err -> [fmt|Invalid port in URI: {portStr}, {err & showToText}|])
+        pure (host, port)
+      Nothing -> Left [fmt|URI missing authority (host): {uri & showToText}|]
+
+    parsePath uri =
+      let pathParts =
+            Network.URI.uriPath uri
+              & stringToText
+              & Text.dropWhile (== '/')
+              & Text.splitOn "/"
+              & filter (not . Text.null)
+       in Right pathParts
+
 -- | HTTP request options that can be printed and converted to executable bash commands.
 -- This is a printable alternative to the opaque Http.Request type.
 data RequestOptions = RequestOptions
@@ -123,7 +180,7 @@ mkRequestOptions opts =
       usePlainHttp = defaults
     }
 
-httpJson ::
+httpJsonWithRateLimit ::
   ( MonadThrow m,
     MonadOtel m
   ) =>
@@ -131,7 +188,7 @@ httpJson ::
   Json.Parse ErrorTree b ->
   RequestOptions ->
   m b
-httpJson opts parser reqOpts = inSpan' "HTTP Request (JSON)" $ \span -> do
+httpJsonWithRateLimit opts parser reqOpts = inSpan' "HTTP Request (JSON)" $ \span -> do
   let opts' = opts.withDefault (label @"contentType" "application/json")
   let go =
         executeRequestOptions reqOpts Nothing
@@ -198,37 +255,63 @@ httpJson opts parser reqOpts = inSpan' "HTTP Request (JSON)" $ \span -> do
             )
         Right a -> pure a
 
-optsHost :: RequestOptions -> ByteString
-optsHost opts =
-  if opts.host & Text.isAscii
-    then opts.host & textToBytesUtf8
-    else opts.host & Punycode.encode
+-- | Pretty print a RequestOptions as a complete URL for use in telemetry and debugging
+requestOptionsUrlPretty :: RequestOptions -> Text
+requestOptionsUrlPretty opts = buildBytes urlBuilder opts & bytesToTextUtf8Lenient
+  where
+    urlBuilder :: BytesBuilder RequestOptions
+    urlBuilder =
+      protocolBuilder
+        <> "://"
+        <> hostBuilder
+        <> ":"
+        <> portBuilder
+        <> pathBuilder
+        <> queryBuilder
 
-optsUsePlainHttp :: RequestOptions -> Bool
-optsUsePlainHttp opts = opts.usePlainHttp.withDefault False
+    protocolBuilder :: BytesBuilder RequestOptions
+    protocolBuilder =
+      (.usePlainHttp)
+        >$< optionalB
+          "https"
+          ( bytesB >&< \case
+              True -> "http"
+              False -> "https"
+          )
 
-optsPort :: RequestOptions -> Int
-optsPort opts = opts.port.withDefault (if opts & optsUsePlainHttp then 80 else 443)
+    hostBuilder = (.host) >$< utf8B
 
-optsPath :: RequestOptions -> ByteString
-optsPath opts = opts.path.withDefault [] & Text.intercalate "/" & ("/" <>) & textToBytesUtf8
+    portBuilder = (\o -> o.port.withDefault (if o.usePlainHttp.withDefault False then 80 else 443)) >$< intDecimalB
 
-optsHeaders :: RequestOptions -> [Http.Header]
-optsHeaders opts = opts.headers.withDefault []
+    pathBuilder =
+      ( \o -> case o.path.withDefault [] of
+          [] -> mempty
+          segs ->
+            let pathBuilders = segs & map (urlEncodeBuilder False . textToBytesUtf8)
+                combinedBuilder = mconcat . List.intersperse "/" $ pathBuilders
+             in "/" <> Builder.toLazyByteString combinedBuilder
+      )
+        >$< bytesLazyB
 
-optsQueryParams :: RequestOptions -> [(ByteString, Maybe ByteString)]
-optsQueryParams opts = opts.queryParams.withDefault []
+    queryBuilder =
+      ( \o -> case o.queryParams.withDefault [] of
+          [] -> mempty
+          ps ->
+            let paramBuilders = ps & map encodeParam
+                combinedBuilder = mconcat . List.intersperse "&" $ paramBuilders
+             in "?" <> Builder.toLazyByteString combinedBuilder
+      )
+        >$< bytesLazyB
+      where
+        encodeParam (key, mValue) = case mValue of
+          Just value -> urlEncodeBuilder True key <> "=" <> urlEncodeBuilder True value
+          Nothing -> urlEncodeBuilder True key
 
 -- | General version that handles both GET and POST requests
 requestOptionsToXhCommand :: RequestOptions -> Maybe Enc.Enc -> Text
 requestOptionsToXhCommand opts mVal = do
-  let protocol = if opts & optsUsePlainHttp then "http" :: Text else "https"
-  let baseUrl = [fmt|{protocol}://{opts & optsHost}:{opts & optsPort}{opts & optsPath}|]
-  let queryString = case opts & optsQueryParams of
-        [] -> ""
-        params -> "?" <> (params & map encodeParam & Text.intercalate "&")
-  let url = baseUrl <> queryString
-  let headers = opts & optsHeaders <&> \(hdr, v) -> hdr.original <> ":" <> v
+  let url = requestOptionsUrlPretty opts
+  let headers = opts.headers.withDefault [] <&> \(hdr, v) -> hdr.original <> ":" <> v
   let method = opts.method & bytesToTextUtf8Lenient
 
   prettyArgsForBash $
@@ -239,12 +322,6 @@ requestOptionsToXhCommand opts mVal = do
           Just val -> ["--raw", val & Enc.encToBytesUtf8 & bytesToTextUtf8Lenient]
           Nothing -> []
       ]
-  where
-    encodeParam (key, mValue) = case mValue of
-      Just value ->
-        bytesToTextUtf8Lenient (URI.urlEncode True key) <> "=" <> bytesToTextUtf8Lenient (URI.urlEncode True value)
-      Nothing ->
-        bytesToTextUtf8Lenient (URI.urlEncode True key)
 
 -- | Pretty print a command line in a way that can be copied to bash.
 prettyArgsForBash :: [Text] -> Text
@@ -281,16 +358,7 @@ executeRequestOptions opts mVal = inSpan'
   [fmt|HTTP {opts.method & bytesToTextUtf8Lenient} {opts.host}|]
   $ \span -> do
     addAttribute span "http.method" (opts.method & bytesToTextUtf8Lenient)
-    addAttribute
-      span
-      "http.url"
-      ( let protocol = if opts & optsUsePlainHttp then "http" :: Text else "https"
-            baseUrl = [fmt|{protocol}://{opts & optsHost}:{opts & optsPort}{opts & optsPath}|]
-            queryString = case opts & optsQueryParams of
-              [] -> ""
-              params -> "?" <> (params & map encodeParam & Text.intercalate "&")
-         in baseUrl <> queryString
-      )
+    addAttribute span "http.url" (requestOptionsUrlPretty opts)
     addAttribute span "http.request.host" opts.host
     addAttribute span "http.request.scheme" (if opts & optsUsePlainHttp then "http" :: Text else "https")
     addAttribute span "http.request.bash_command" (requestOptionsToXhCommand opts mVal)
@@ -303,21 +371,23 @@ executeRequestOptions opts mVal = inSpan'
     addAttribute span "http.response.body_size" (resp & Http.responseBody & ByteString.length)
     pure resp
   where
-    encodeParam (key, mValue) = case mValue of
-      Just value ->
-        bytesToTextUtf8Lenient (URI.urlEncode True key) <> "=" <> bytesToTextUtf8Lenient (URI.urlEncode True value)
-      Nothing ->
-        bytesToTextUtf8Lenient (URI.urlEncode True key)
+    optsUsePlainHttp :: RequestOptions -> Bool
+    optsUsePlainHttp req = req.usePlainHttp.withDefault False
+
     buildHttpRequest :: RequestOptions -> Maybe Enc.Enc -> Http.Request
     buildHttpRequest opts' mVal' =
       let baseReq =
             defaultRequest {secure = not (opts' & optsUsePlainHttp)}
-              & Http.setRequestHost (opts' & optsHost)
-              & Http.setRequestPort (opts' & optsPort)
-              & Http.setRequestPath (opts' & optsPath)
-              & Http.setRequestHeaders (opts' & optsHeaders)
+              & Http.setRequestHost
+                ( if opts'.host & Text.isAscii
+                    then opts'.host & textToBytesUtf8
+                    else opts'.host & Punycode.encode
+                )
+              & Http.setRequestPort (opts'.port.withDefault (if opts & optsUsePlainHttp then 80 else 443))
+              & Http.setRequestPath (opts'.path & buildBytes (optionalB "/" (intersperseB "/" utf8B)))
+              & Http.setRequestHeaders (opts'.headers.withDefault [])
               & Http.setRequestMethod opts'.method
-              & Http.setQueryString (opts' & optsQueryParams)
+              & Http.setQueryString (opts'.queryParams.withDefault [])
        in case mVal' of
             Just val -> Http.setRequestBodyLBS (Enc.encToBytesUtf8Lazy val) baseReq
             Nothing -> baseReq

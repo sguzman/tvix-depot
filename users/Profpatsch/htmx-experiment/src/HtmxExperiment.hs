@@ -4,7 +4,6 @@
 
 module HtmxExperiment where
 
-import Control.Category qualified as Cat
 import Control.Exception qualified as Exc
 import Control.Monad.Logger
 import Control.Selective (Selective (select))

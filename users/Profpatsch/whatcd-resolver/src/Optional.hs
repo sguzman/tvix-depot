@@ -1,5 +1,6 @@
 module Optional where
 
+import Builder
 import GHC.Records (getField)
 import MyPrelude
 
@@ -11,6 +12,9 @@ mkOptional defaultValue = OptionalInternal $ Just defaultValue
 
 defaults :: Optional a
 defaults = OptionalInternal Nothing
+
+optionalB :: (forall x. BytesBuilder x) -> BytesBuilder a -> BytesBuilder (Optional a)
+optionalB (BytesBuilder x) (BytesBuilder a) = BytesBuilder $ (\opt -> (fmap a opt).withDefault (x absurd))
 
 instance HasField "withDefault" (Optional a) (a -> a) where
   getField (OptionalInternal m) defaultValue = case m of

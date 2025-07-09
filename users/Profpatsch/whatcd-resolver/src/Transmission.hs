@@ -257,7 +257,7 @@ doTransmissionRequest span dat (req, parser) = do
             (\(_, attr) -> attr)
     )
   resp <-
-    Http.doRequestJson
+    Http.executeRequestOptions
       ( (Http.mkRequestOptions (T2 (label @"method" "POST") (label @"host" dat.host)))
           { Http.path = mkOptional ["transmission", "rpc"],
             Http.port = mkOptional dat.port,
@@ -265,7 +265,7 @@ doTransmissionRequest span dat (req, parser) = do
             Http.usePlainHttp = mkOptional dat.usePlainHttp
           }
       )
-      (body <&> second fst & Enc.object)
+      (Just (body <&> second fst & Enc.object))
   -- Implement the CSRF protection thingy
   case resp & Http.getResponseStatus & (.statusCode) of
     409 -> inSpan' "New Transmission Session ID" $ \span' -> do

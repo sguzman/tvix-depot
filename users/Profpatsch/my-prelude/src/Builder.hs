@@ -74,6 +74,7 @@ buildTextLazy :: TextBuilder a -> a -> Text.Lazy.Text
 buildTextLazy (TextBuilder f) a = f a & Text.toLazyText
 
 newtype BytesBuilder a = BytesBuilder {unBytesBuilder :: a -> Bytes.Builder}
+  deriving newtype (Semigroup, Monoid)
 
 instance IsString (BytesBuilder a) where
   fromString s = BytesBuilder $ \_ -> s & fromString

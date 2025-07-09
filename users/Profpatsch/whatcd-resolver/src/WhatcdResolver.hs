@@ -9,7 +9,6 @@ import Builder
 import Comparison
 import Conduit (ConduitT)
 import Conduit qualified
-import Control.Category qualified as Cat
 import Control.Monad.Logger.CallStack
 import Control.Monad.Reader
 import Data.Aeson qualified as Json
@@ -257,7 +256,7 @@ htmlUi = do
                        do
                          HtmlWithQueryArgs
                            ( label @"target"
-                               <$> (singleQueryArgument "target" Field.utf8 >>> textToURI)
+                               <$> (singleQueryArgument "target" Field.utf8 >>> textToURI >>> Http.uriToRequestOptionsGet)
                            )
                            ( \dat _span -> do
                                jsonld <- httpGetJsonLd dat.queryArgs.target
