@@ -13,8 +13,8 @@ mkOptional defaultValue = OptionalInternal $ Just defaultValue
 defaults :: Optional a
 defaults = OptionalInternal Nothing
 
-optionalB :: (forall x. BytesBuilder x) -> BytesBuilder a -> BytesBuilder (Optional a)
-optionalB (BytesBuilder x) (BytesBuilder a) = BytesBuilder $ (\opt -> (fmap a opt).withDefault (x absurd))
+optionalB :: (forall x. Build Byt x) -> Build Byt a -> Build Byt (Optional a)
+optionalB (Build x) (Build a) = Build $ (\opt -> (fmap a opt).withDefault (x absurd))
 
 instance HasField "withDefault" (Optional a) (a -> a) where
   getField (OptionalInternal m) defaultValue = case m of

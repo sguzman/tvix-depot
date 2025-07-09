@@ -163,7 +163,7 @@ addEventSimple span name =
 jsonAttribute :: Enc -> Otel.Attribute
 jsonAttribute e = e & Enc.encToTextPretty & Otel.toAttribute
 
-instance Otel.ToAttribute (a, TextBuilder a) where
+instance Otel.ToAttribute (a, Build Txt a) where
   toAttribute (a, b) = buildText b a & Otel.toAttribute
 
 parseOrThrow :: (MonadThrow m, MonadIO m) => Otel.Span -> FieldParser from to -> from -> m to

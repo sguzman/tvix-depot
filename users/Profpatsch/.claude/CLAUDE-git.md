@@ -15,7 +15,7 @@ This agent handles all git-related operations with specialized expertise followi
 
 ### Structure
 ```
-<type>(users/Profpatsch/<project>): <description under 72 chars>
+<type>(users/Profpatsch/<project>): ✨ <description under 72 chars>
 
 Body of the commit message with an empty line between subject and
 body. This text should explain what the change does and why it has
@@ -27,6 +27,8 @@ Relevant issues should be mentioned if they exist.
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 ```
+
+**IMPORTANT**: Always include a star emoji (✨) in the commit subject line after the scope and colon.
 
 ### Conventional Commit Types (from depot CONTRIBUTING.md)
 - `feat`: A new feature has been introduced
@@ -49,7 +51,7 @@ Always use the format `users/Profpatsch/<project>` for scope:
 
 ### Examples
 ```
-feat(users/Profpatsch/whatcd-resolver): add artist refresh functionality
+feat(users/Profpatsch/whatcd-resolver): ✨ add artist refresh functionality
 
 Added automatic artist data refresh from Redacted API to keep torrent
 listings up to date. This prevents stale data issues and improves user
@@ -61,7 +63,7 @@ Co-Authored-By: Claude <noreply@anthropic.com>
 ```
 
 ```
-fix(users/Profpatsch/my-tools): resolve permission errors in copy tool
+fix(users/Profpatsch/my-tools): ✨ resolve permission errors in copy tool
 
 Fixed read-only file issues when copying from Nix store by using
 cp --no-preserve=mode instead of complex Python chmod operations.
@@ -79,12 +81,12 @@ Co-Authored-By: Claude <noreply@anthropic.com>
 
 **Check every commit message:**
 ```bash
-echo "feat(users/Profpatsch/whatcd-resolver): implement advanced torrent search with filters" | wc -c
-# Result: 90 characters - TOO LONG!
+echo "feat(users/Profpatsch/whatcd-resolver): ✨ implement advanced torrent search with filters" | wc -c
+# Result: 92 characters - TOO LONG!
 
 # Fixed version:
-echo "feat(users/Profpatsch/whatcd-resolver): implement advanced search" | wc -c
-# Result: 65 characters - GOOD!
+echo "feat(users/Profpatsch/whatcd-resolver): ✨ implement advanced search" | wc -c
+# Result: 67 characters - GOOD!
 ```
 
 ### 2. Explain WHAT and WHY
@@ -142,7 +144,7 @@ git diff
 Always use heredoc format for multi-line commits:
 ```bash
 git commit -m "$(cat <<'EOF'
-feat(users/Profpatsch/whatcd-resolver): implement artist refresh
+feat(users/Profpatsch/whatcd-resolver): ✨ implement artist refresh
 
 Added automatic artist data refresh from Redacted API to keep torrent
 listings up to date. This prevents stale data issues and improves user
@@ -178,7 +180,7 @@ For changes affecting multiple projects, use the broadest applicable scope:
 ### Character Count Verification
 Before any commit, verify subject line length:
 ```bash
-SUBJECT="feat(users/Profpatsch/whatcd-resolver): implement advanced search"
+SUBJECT="feat(users/Profpatsch/whatcd-resolver): ✨ implement advanced search"
 echo "$SUBJECT" | wc -c
 # Must be ≤ 72 characters
 ```
@@ -211,6 +213,7 @@ Use the Task tool to spawn git agent:
 
 Before any commit, verify:
 - [ ] Subject line ≤ 72 characters
+- [ ] Star emoji (✨) included in subject line
 - [ ] Conventional commit format used
 - [ ] Scope includes `users/Profpatsch/<project>`
 - [ ] WHAT and WHY explained in body

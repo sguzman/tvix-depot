@@ -259,7 +259,7 @@ httpJsonWithRateLimit opts parser reqOpts = inSpan' "HTTP Request (JSON)" $ \spa
 requestOptionsUrlPretty :: RequestOptions -> Text
 requestOptionsUrlPretty opts = buildBytes urlBuilder opts & bytesToTextUtf8Lenient
   where
-    urlBuilder :: BytesBuilder RequestOptions
+    urlBuilder :: Build Byt RequestOptions
     urlBuilder =
       protocolBuilder
         <> "://"
@@ -269,7 +269,7 @@ requestOptionsUrlPretty opts = buildBytes urlBuilder opts & bytesToTextUtf8Lenie
         <> pathBuilder
         <> queryBuilder
 
-    protocolBuilder :: BytesBuilder RequestOptions
+    protocolBuilder :: Build Byt RequestOptions
     protocolBuilder =
       (.usePlainHttp)
         >$< optionalB

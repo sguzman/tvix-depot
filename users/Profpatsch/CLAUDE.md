@@ -22,6 +22,22 @@ This is Profpatsch's personal development repository containing experimental pro
 - Build all: `cabal build all`
 - Test all: `cabal test all`
 
+### File Operations Rules
+
+**NEVER use `cd` commands** - Always use absolute paths in commands instead:
+
+```bash
+# BAD:
+cd /home/philip/depot/users/Profpatsch && git add .claude/CLAUDE-git.md
+
+# GOOD:
+git add /home/philip/depot/users/Profpatsch/.claude/CLAUDE-git.md
+```
+
+- Use tools like `Read`, `Edit`, `Write` with absolute paths
+- For bash commands, specify full paths instead of changing directories
+- Maintain awareness of working directory context without changing it
+
 ### Service Management (for whatcd-resolver)
 
 - Background services via ninja: `ninja run-services`
