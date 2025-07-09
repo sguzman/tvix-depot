@@ -1297,7 +1297,7 @@ runAppWith appT = withTracer $ \tracer -> withDb $ \db -> do
       Pool.defaultPoolConfig
         {- resource init action -} (Postgres.connectPostgreSQL (db & TmpPg.toConnectionString))
         {- resource destruction -} Postgres.close
-        {- unusedResourceOpenTime -} 10
+        {- unusedResourceOpenTime -} 600
         {- max resources across all stripes -} 20
   transmissionSessionId <- newIORef Nothing
   redactedApiKey <-
@@ -1401,7 +1401,15 @@ withDb act = do
           { TmpPg.dataDirectory = TmpPg.Permanent (databaseDir),
             TmpPg.socketDirectory = TmpPg.Permanent socketDir,
             TmpPg.port = pure $ Just 5431,
-            TmpPg.initDbConfig
+            TmpPg.initDbConfig,
+            TmpPg.postgresConfigFile =
+              [ ("shared_buffers", "2GB"),
+                ("work_mem", "32MB"),
+                ("effective_cache_size", "10GB"),
+                ("maintenance_work_mem", "128MB"),
+                ("wal_buffers", "512kB"),
+                ("random_page_cost", "1.1")
+              ]
           }
   TmpPg.withConfig cfg $ \db -> do
     -- print [fmt|data dir: {db & TmpPg.toDataDirectory}|]
