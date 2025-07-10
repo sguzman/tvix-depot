@@ -30,7 +30,8 @@
       (lambda () (format "Emacs %s; notmuch.el %s" emacs-version notmuch-emacs-version)))
 (setq mail-host-address (system-name))
 (setq notmuch-mua-cite-function #'message-cite-original-without-signature)
-(setq notmuch-fcc-dirs "Outbox")
+(setq notmuch-fcc-dirs '(("tazjin@yandex-team.ru" .  "yandex-team/Sent")
+                         ("mail@tazj.in" . nil)))
 (setq message-signature nil) ;; Insert message signature manually with C-c C-w
 
 ;; Close mail buffers after sending mail
