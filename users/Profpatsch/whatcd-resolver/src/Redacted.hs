@@ -63,6 +63,9 @@ import Prelude hiding (length, span)
 getRedactedApiKey :: App ByteString
 getRedactedApiKey = AppT (asks (.redactedApiKey))
 
+data FreeleechStatus = NoTokensRemaining | FreeleechPossible
+  deriving stock (Eq, Show)
+
 redactedSearch ::
   ( HasField "actionArgs" extraArguments [(ByteString, ByteString)],
     HasField "page" dat (Maybe Natural)
@@ -136,25 +139,49 @@ redactedGetTorrentFile ::
     HasField "useFreeleechTokens" dat Bool
   ) =>
   dat ->
-  App ByteString
+  App (T2 "freelechStatus" FreeleechStatus "torrentFile" ByteString)
 redactedGetTorrentFile dat = inSpan' "Redacted Get Torrent File" $ \span -> do
-  let actionArgs =
-        [ ("id", Just (buildBytes intDecimalB dat.torrentId))
-        ]
-          -- try using tokens as long as we have them (TODO: what if there’s no tokens left?
-          -- ANSWER: it breaks:
-          -- responseBody = "{\"status\":\"failure\",\"error\":\"You do not have any freeleech tokens left. Please use the regular DL link.\"}",
-          <> (if dat.useFreeleechTokens then [("usetoken", Just "1")] else [])
-  let reqDat =
-        ( T2
-            (label @"action" "download")
-            ( label @"actionArgs" $ actionArgs
-            )
-        )
-  addAttribute span "redacted.request" (toOtelJsonAttr reqDat)
-  req <- mkRedactedApiRequest reqDat
+  let mkRequest reqName useTokens = do
+        let actionArgs =
+              [ ("id", Just (buildBytes intDecimalB dat.torrentId))
+              ]
+                <> (if useTokens then [("usetoken", Just "1")] else [])
+        let reqDat =
+              ( T2
+                  (label @"action" "download")
+                  ( label @"actionArgs" $ actionArgs
+                  )
+              )
+        addAttribute span reqName (toOtelJsonAttr reqDat)
+        mkRedactedApiRequest reqDat
 
-  httpTorrent span req
+  -- First attempt with freeleech if requested
+  req <- mkRequest "redacted.request" dat.useFreeleechTokens
+  result <- httpTorrent req
+  case result of
+    Right torrentFile ->
+      pure $
+        T2
+          (label @"freelechStatus" FreeleechPossible)
+          (label @"torrentFile" torrentFile)
+    Left err -> case err of
+      (E21 _tokensExhausted) -> do
+        -- Log that we're retrying due to token exhaustion
+        addEventSimple span "Freeleech tokens exhausted, retrying without tokens"
+        -- Retry without tokens
+        reqWithoutTokens <- mkRequest "redacted.request.retry" False
+        retryResult <- httpTorrent reqWithoutTokens
+        case retryResult of
+          Right torrentFile -> do
+            pure $
+              T2
+                (label @"freelechStatus" NoTokensRemaining)
+                (label @"torrentFile" torrentFile)
+          Left (E22 otherErr) -> do
+            appThrow span otherErr.otherError
+          Left (E21 _shouldNotHappen) -> do
+            appThrow span [fmt|Unexpected token exhaustion error on retry without tokens|]
+      (E22 otherError) -> appThrow span otherError.otherError
 
 mkRedactedTorrentLink :: Arg "torrentGroupId" Int -> Text
 mkRedactedTorrentLink torrentId = [fmt|https://redacted.sh/torrents.php?id={torrentId.unArg}|]
@@ -641,9 +668,10 @@ redactedGetTorrentFileAndInsert ::
     HasField "useFreeleechTokens" r Bool
   ) =>
   r ->
-  AppTransaction (Label "torrentFile" ByteString)
+  AppTransaction (T2 "freelechStatus" FreeleechStatus "torrentFile" ByteString)
 redactedGetTorrentFileAndInsert dat = inSpan' "Redacted Get Torrent File and Insert" $ \span -> do
-  bytes <- lift $ redactedGetTorrentFile dat
+  result <- lift $ redactedGetTorrentFile dat
+  let bytes = result.torrentFile
   execute
     [sql|
     UPDATE redacted.torrents_json
@@ -654,7 +682,7 @@ redactedGetTorrentFileAndInsert dat = inSpan' "Redacted Get Torrent File and Ins
       dat.torrentId
     )
     >>= lift . assertOneUpdated span "redactedGetTorrentFileAndInsert"
-    >>= \() -> pure (label @"torrentFile" bytes)
+    >>= \() -> pure result
 
 getTorrentFileById ::
   ( HasField "torrentId" r Int
@@ -970,33 +998,43 @@ mkRedactedApiRequest dat = do
       }
 
 httpTorrent ::
-  Otel.Span ->
   Http.RequestOptions ->
-  App ByteString
-httpTorrent span reqOpts =
-  Http.executeRequestOptions reqOpts Nothing
-    >>= assertM
-      span
-      ( \resp -> do
-          let statusCode = resp & Http.getResponseStatus & (.statusCode)
-              contentType =
-                resp
-                  & Http.getResponseHeaders
-                  & List.lookup "content-type"
-                  <&> Wai.parseContentType
-                  <&> (\(ct, _mimeAttributes) -> ct)
-          if
-            | statusCode == 200,
-              Just "application/x-bittorrent" <- contentType ->
-                Right $ (resp & Http.getResponseBody)
-            | statusCode == 200,
-              Just otherType <- contentType ->
-                Left [fmt|Redacted returned a non-torrent body, with content-type "{otherType}"|]
-            | statusCode == 200,
-              Nothing <- contentType ->
-                Left [fmt|Redacted returned a body with unspecified content type|]
-            | code <- statusCode -> Left $ AppExceptionPretty [[fmt|Redacted returned an non-200 error code, code {code}|], pretty resp]
-      )
+  App (Either (E2 "tokensExhausted" () "otherError" AppException) ByteString)
+httpTorrent reqOpts = do
+  resp <- Http.executeRequestOptions reqOpts Nothing
+  let statusCode = resp & Http.getResponseStatus & (.statusCode)
+      contentType =
+        resp
+          & Http.getResponseHeaders
+          & List.lookup "content-type"
+          <&> Wai.parseContentType
+          <&> (\(ct, _mimeAttributes) -> ct)
+      responseBody = resp & Http.getResponseBody
+  pure $
+    if
+      | statusCode == 200,
+        Just "application/x-bittorrent" <- contentType ->
+          Right responseBody
+      | statusCode == 200,
+        Just otherType <- contentType ->
+          Left $ e22 #otherError $ AppExceptionPretty [[fmt|Redacted returned a non-torrent body, with content-type "{otherType}"|]]
+      | statusCode == 200,
+        Nothing <- contentType ->
+          Left $ e22 #otherError $ AppExceptionPretty [[fmt|Redacted returned a body with unspecified content type|]]
+      | statusCode == 400 ->
+          -- Check if this is a token exhaustion error
+          case Json.eitherDecode (responseBody & toLazyBytes) of
+            Right (json :: Json.Value) ->
+              case Parse.runParse "parse error response" (Json.parseJsonValue (Json.key "error" Json.asText)) json of
+                Right errorMsg
+                  | "You do not have any freeleech tokens left" `Text.isInfixOf` errorMsg ->
+                      Left $ e21 #tokensExhausted ()
+                _ ->
+                  Left $ e22 #otherError $ AppExceptionPretty [[fmt|Redacted returned a 400 error|], pretty resp]
+            Left _ ->
+              Left $ e22 #otherError $ AppExceptionPretty [[fmt|Redacted returned a 400 error|], pretty resp]
+      | code <- statusCode ->
+          Left $ e22 #otherError $ AppExceptionPretty [[fmt|Redacted returned an non-200 error code, code {code}|], pretty resp]
 
 redactedApiRequestJson ::
   ( HasField "action" p ByteString,

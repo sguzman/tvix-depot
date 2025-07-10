@@ -194,10 +194,19 @@ htmlUi = do
                          dat <- torrentIdMp span
                          runTransaction $ do
                            settings <- getSettings
-                           inserted <- redactedGetTorrentFileAndInsert (T2 dat (getLabel @"useFreeleechTokens" settings))
+                           result <- redactedGetTorrentFileAndInsert (T2 dat (getLabel @"useFreeleechTokens" settings))
+                           -- Check if freeleech tokens were exhausted and auto-disable if needed
+                           when (result.freelechStatus == NoTokensRemaining) $ do
+                             _ <-
+                               writeSettings
+                                 [ T2
+                                     (label @"key" "useFreeleechTokens")
+                                     (label @"val" $ Json.Bool False)
+                                 ]
+                             pure ()
                            running <-
                              lift @Transaction $
-                               doTransmissionRequest' (transmissionRequestAddTorrent inserted)
+                               doTransmissionRequest' (transmissionRequestAddTorrent result)
                            updateTransmissionTorrentHashById
                              ( T2
                                  (getLabel @"torrentHash" running)
