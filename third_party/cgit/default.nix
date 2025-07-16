@@ -29,7 +29,7 @@ stdenv.mkDerivation rec {
   # channel bumps.
   preBuild = ''
     rm -rf git # remove submodule dir ...
-    cp -r --no-preserve=ownership,mode ${pkgs.srcOnly depot.third_party.git} git
+    cp -r --no-preserve=ownership,mode ${depot.nix.srcOnly2 depot.third_party.git} git
     makeFlagsArray+=(prefix="$out" CGIT_SCRIPT_PATH="$out/cgit/")
     cat tvl-extra.css >> cgit.css
   '';

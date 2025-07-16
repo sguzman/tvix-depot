@@ -1,5 +1,5 @@
 # git with custom patches. This is also used by cgit via
-# `pkgs.srcOnly`.
+# `//nix/srcOnly2`.
 { pkgs, ... }:
 
 pkgs.git.overrideAttrs (old: {
