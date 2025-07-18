@@ -72,7 +72,8 @@
               o1
               gpt-4o-search-preview
               gemini-2.5-pro-preview
-              gemini-2.5-flash-preview-05-20)))
+              gemini-2.5-flash
+              grok-4)))
 
 (use-package ht)
 
