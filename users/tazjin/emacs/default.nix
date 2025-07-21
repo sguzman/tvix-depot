@@ -91,8 +91,6 @@ pkgs.makeOverridable
       terraform-mode
       undo-tree
       uuidgen
-      vertico
-      vertico-prescient
       vterm
       web-mode
       websocket

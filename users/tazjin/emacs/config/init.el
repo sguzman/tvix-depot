@@ -101,10 +101,6 @@
   (prescient-persist-mode)
   (setq completion-styles '(basic prescient)))
 
-(use-package vertico-prescient
-  :config
-  (vertico-prescient-mode))
-
 (use-package company-prescient
   :config
   (company-prescient-mode))
@@ -228,10 +224,6 @@
   :hook ((yaml-ts-mode . treecrumbs-mode)))
 
 (use-package tvl)
-
-(use-package vertico
-  :config
-  (vertico-mode))
 
 (use-package web-mode)
 (use-package yaml-ts-mode)

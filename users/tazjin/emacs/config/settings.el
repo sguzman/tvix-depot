@@ -37,6 +37,9 @@
 ;; Make emacs behave sanely (overwrite selected text)
 (delete-selection-mode 1)
 
+;; Normal completion behaviour
+(fido-mode 1)
+
 ;; Keep your temporary files in tmp, emacs!
 (setq auto-save-file-name-transforms
       `((".*" ,temporary-file-directory t)))
