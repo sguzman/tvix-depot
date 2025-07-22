@@ -182,6 +182,15 @@ depot.nix.readTree.drvTargets {
     python3 = self.python311;
   };
 
+  # Useful unreleased commit that fixes misdetection of issue links in markdown
+  krank = self.haskell.lib.compose.appendPatch
+    (self.fetchpatch {
+      name = "krank-markdown-links.patch";
+      url = "https://github.com/guibou/krank/commit/c003ba24d437485fdee8bb6681e226b3d10adc73.patch";
+      sha256 = "0lhk40lf7hbxhrszcjs3mjzj6bpqx11l7sdz2c528wgdpcjnyphf";
+    })
+    super.krank;
+
   # macFUSE bump containing fix for https://github.com/osxfuse/osxfuse/issues/974
   # https://github.com/NixOS/nixpkgs/pull/320197
   fuse =
