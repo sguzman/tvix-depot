@@ -69,6 +69,23 @@ pkgs.mkShell {
     pkgs.ninja
     pkgs.s6
     pkgs.caddy
+    pkgs.sqlite
+
+    # Zig from overlay for sqlitefs development (specific nightly)
+    (
+      let
+        zigOverlay = import
+          (pkgs.fetchFromGitHub {
+            owner = "mitchellh";
+            repo = "zig-overlay";
+            rev = "main";
+            sha256 = "sha256-hTXx2K3kAO74x5O8mfvzvdwhxhqzSWfPifFclPVOsGU=";
+          })
+          { inherit (pkgs) system; };
+        # Use the same nightly as the earlier command
+      in
+      zigOverlay."master-2025-07-08"
+    )
 
     (depot.nix.binify {
       name = "nix-run";

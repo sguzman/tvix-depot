@@ -16,7 +16,16 @@
       "Bash(tmux list-sessions:*)",
       "Bash(tmux kill-session -t hoogle-docs)",
       "Bash(grep:*)",
-      "Bash(find:*)"
+      "Bash(find:*)",
+      "Bash(curl:*)",
+      "Bash(sqlite3:*)",
+      "Bash(cabal run fish-history-converter:*)",
+      "Bash(sed:*)",
+      "Bash(ls:*)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(zig build)",
+      "Bash(zig build:*)",
+      "WebFetch(domain:github.com)"
     ],
     "deny": []
   }
