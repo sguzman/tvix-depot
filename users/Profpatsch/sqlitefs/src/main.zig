@@ -32,13 +32,13 @@ const FileQueryResult = union(enum) {
 
 // File handle state (equivalent to Haskell's State)
 const FileState = struct {
-    content: []const u8,
+    filename: []const u8,
     read_write: ReadWriteMode,
 
     const Self = @This();
 
     pub fn deinit(self: *Self, allocator: std.mem.Allocator) void {
-        allocator.free(self.content);
+        allocator.free(self.filename);
     }
 };
 
@@ -278,26 +278,31 @@ fn fuse_open(path: [*c]const u8, fi: ?*fuse.struct_fuse_file_info) callconv(.C) 
     const open_mode = file_info.flags & fuse.O_ACCMODE;
     const read_write_mode = determineReadWriteMode(state.read_mode, open_mode);
 
-    // Strip leading slash and query file content
+    // Strip leading slash and check if file exists
     const filename = stripLeadingSlash(path_slice);
-    const content = queryFileContent(state, filename) catch |err| {
+    const file_exists = fileExists(state, filename) catch |err| {
         std.debug.print("fuse_open: database error: {}\n", .{err});
         return -fuse.EIO;
     };
 
-    if (content == null) {
+    if (!file_exists) {
         std.debug.print("fuse_open: file not found: {s}\n", .{path_slice});
         return -fuse.ENOENT;
     }
 
     // Create file state and store in file handle
     const file_state = state.allocator.create(FileState) catch {
-        if (content) |c| state.allocator.free(c);
+        return -fuse.ENOMEM;
+    };
+
+    // Store a copy of the filename
+    const filename_copy = state.allocator.dupe(u8, filename) catch {
+        state.allocator.destroy(file_state);
         return -fuse.ENOMEM;
     };
 
     file_state.* = FileState{
-        .content = content.?,
+        .filename = filename_copy,
         .read_write = read_write_mode,
     };
 
@@ -310,6 +315,7 @@ fn fuse_open(path: [*c]const u8, fi: ?*fuse.struct_fuse_file_info) callconv(.C) 
 }
 
 fn fuse_read(path: [*c]const u8, buf: [*c]u8, size: usize, offset: fuse.off_t, fi: ?*fuse.struct_fuse_file_info) callconv(.C) c_int {
+    const state = g_app_state orelse return -fuse.EIO;
     const path_slice = cStrToSlice(path);
     const file_info: *FuseFileInfo = @ptrCast(@alignCast(fi orelse return -fuse.EIO));
 
@@ -318,20 +324,178 @@ fn fuse_read(path: [*c]const u8, buf: [*c]u8, size: usize, offset: fuse.off_t, f
     // Get the FileState from the file handle
     const file_state: *FileState = @ptrFromInt(file_info.fh);
 
-    // Calculate the slice to read (equivalent to Haskell's B.take . B.drop logic)
-    const content = file_state.content;
-    const start_offset = @min(@as(usize, @intCast(@max(offset, 0))), content.len);
-    const available_bytes = content.len - start_offset;
-    const bytes_to_read = @min(size, available_bytes);
-
-    // Copy the requested data to the buffer
-    if (bytes_to_read > 0) {
-        const source_slice = content[start_offset .. start_offset + bytes_to_read];
-        @memcpy(buf[0..bytes_to_read], source_slice);
+    if (offset < 0) {
+        return 0; // Invalid offset
     }
 
-    std.debug.print("fuse_read: read {} bytes from offset {}\n", .{ bytes_to_read, start_offset });
+    // Read data from database using SQL SUBSTR
+    const read_data = readFileContentAtOffset(state, file_state.filename, @intCast(offset), size) catch |err| {
+        std.debug.print("fuse_read: database error: {}\n", .{err});
+        return -fuse.EIO;
+    };
+    defer state.allocator.free(read_data);
+
+    // Copy the data to the buffer
+    const bytes_to_read = @min(size, read_data.len);
+    if (bytes_to_read > 0) {
+        @memcpy(buf[0..bytes_to_read], read_data[0..bytes_to_read]);
+    }
+
+    std.debug.print("fuse_read: read {} bytes from offset {}\n", .{ bytes_to_read, offset });
     return @intCast(bytes_to_read);
+}
+
+fn fuse_write(path: [*c]const u8, buf: [*c]const u8, size: usize, offset: fuse.off_t, fi: ?*fuse.struct_fuse_file_info) callconv(.C) c_int {
+    const state = g_app_state orelse return -fuse.EIO;
+    const path_slice = cStrToSlice(path);
+    const file_info: *FuseFileInfo = @ptrCast(@alignCast(fi orelse return -fuse.EIO));
+
+    std.debug.print("fuse_write: {s} (size: {}, offset: {})\n", .{ path_slice, size, offset });
+
+    // Get the FileState from the file handle
+    const file_state: *FileState = @ptrFromInt(file_info.fh);
+
+    // Check read/write mode - reject if read-only
+    switch (file_state.read_write) {
+        .read_only => {
+            std.debug.print("fuse_write: cannot write to read-only file\n", .{});
+            return -fuse.EROFS;
+        },
+        .write_only, .read_write => {
+            // Continue with write operation
+        },
+    }
+
+    if (offset < 0) {
+        std.debug.print("fuse_write: invalid offset: {}\n", .{offset});
+        return -fuse.EINVAL;
+    }
+
+    // Get the data to write as a slice
+    const write_data = buf[0..size];
+
+    // Write data to database using SQL substring operations
+    writeFileContentAtOffset(state, file_state.filename, @intCast(offset), write_data) catch |err| {
+        std.debug.print("fuse_write: database error: {}\n", .{err});
+        return -fuse.EIO;
+    };
+
+    std.debug.print("fuse_write: wrote {} bytes at offset {}\n", .{ size, offset });
+    return @intCast(size);
+}
+
+fn fuse_create(path: [*c]const u8, mode: fuse.mode_t, fi: ?*fuse.struct_fuse_file_info) callconv(.C) c_int {
+    const state = g_app_state orelse return -fuse.EIO;
+    const path_slice = cStrToSlice(path);
+    const file_info: *FuseFileInfo = @ptrCast(@alignCast(fi orelse return -fuse.EIO));
+
+    std.debug.print("fuse_create: {s} (mode: 0o{o}, flags: 0x{X})\n", .{ path_slice, mode, file_info.flags });
+
+    // Determine read/write mode based on app state and open flags
+    const open_mode = file_info.flags & fuse.O_ACCMODE;
+    const read_write_mode = determineReadWriteMode(state.read_mode, open_mode);
+
+    // Strip leading slash and create empty file in database
+    const filename = stripLeadingSlash(path_slice);
+    const empty_content: []const u8 = "";
+    updateFileContent(state, filename, empty_content) catch |err| {
+        std.debug.print("fuse_create: database error: {}\n", .{err});
+        return -fuse.EIO;
+    };
+
+    // Create file state
+    const file_state = state.allocator.create(FileState) catch {
+        return -fuse.ENOMEM;
+    };
+
+    // Store a copy of the filename
+    const filename_copy = state.allocator.dupe(u8, filename) catch {
+        state.allocator.destroy(file_state);
+        return -fuse.ENOMEM;
+    };
+
+    file_state.* = FileState{
+        .filename = filename_copy,
+        .read_write = read_write_mode,
+    };
+
+    // Store pointer to file state in FUSE file handle
+    file_info.fh = @intFromPtr(file_state);
+
+    std.debug.print("fuse_create: file created successfully: {s}\n", .{path_slice});
+    return 0;
+}
+
+fn fuse_unlink(path: [*c]const u8) callconv(.C) c_int {
+    const state = g_app_state orelse return -fuse.EIO;
+    const path_slice = cStrToSlice(path);
+
+    std.debug.print("fuse_unlink: {s}\n", .{path_slice});
+
+    // Strip leading slash and delete file from database
+    const filename = stripLeadingSlash(path_slice);
+    deleteFile(state, filename) catch |err| {
+        std.debug.print("fuse_unlink: database error: {}\n", .{err});
+        return -fuse.EIO;
+    };
+
+    std.debug.print("fuse_unlink: file deleted successfully: {s}\n", .{path_slice});
+    return 0;
+}
+
+fn fuse_truncate(path: [*c]const u8, length: fuse.off_t) callconv(.C) c_int {
+    const state = g_app_state orelse return -fuse.EIO;
+    const path_slice = cStrToSlice(path);
+
+    std.debug.print("fuse_truncate: {s} (length: {})\n", .{ path_slice, length });
+
+    if (length < 0) {
+        std.debug.print("fuse_truncate: invalid length: {}\n", .{length});
+        return -fuse.EINVAL;
+    }
+
+    // Strip leading slash and check if file exists
+    const filename = stripLeadingSlash(path_slice);
+    const file_exists_result = fileExists(state, filename) catch |err| {
+        std.debug.print("fuse_truncate: database error: {}\n", .{err});
+        return -fuse.EIO;
+    };
+
+    if (!file_exists_result) {
+        std.debug.print("fuse_truncate: file not found: {s}\n", .{path_slice});
+        return -fuse.ENOENT;
+    }
+
+    const truncate_length = @as(usize, @intCast(length));
+
+    // Truncate using SQL operations
+    truncateFileContent(state, filename, truncate_length) catch |err| {
+        std.debug.print("fuse_truncate: database error: {}\n", .{err});
+        return -fuse.EIO;
+    };
+
+    std.debug.print("fuse_truncate: file truncated successfully: {s} to {} bytes\n", .{ path_slice, truncate_length });
+    return 0;
+}
+
+fn fuse_flush(path: [*c]const u8, fi: ?*fuse.struct_fuse_file_info) callconv(.C) c_int {
+    const path_slice = cStrToSlice(path);
+    _ = fi;
+
+    std.debug.print("fuse_flush: {s}\n", .{path_slice});
+    // In our implementation, all writes are immediately committed to the database
+    // so flush is a no-op
+    return 0;
+}
+
+fn fuse_fsync(path: [*c]const u8, datasync: c_int, fi: ?*fuse.struct_fuse_file_info) callconv(.C) c_int {
+    const path_slice = cStrToSlice(path);
+    _ = fi;
+
+    std.debug.print("fuse_fsync: {s} (datasync: {})\n", .{ path_slice, datasync });
+    // In our implementation, all writes are immediately committed to the database
+    // so fsync is a no-op
+    return 0;
 }
 
 fn fuse_release(path: [*c]const u8, fi: ?*fuse.struct_fuse_file_info) callconv(.C) c_int {
@@ -358,6 +522,12 @@ const fuse_operations = fuse.fuse_operations_compat25{
     .readdir = fuse_readdir,
     .open = fuse_open,
     .read = fuse_read,
+    .write = fuse_write,
+    .create = fuse_create,
+    .unlink = fuse_unlink,
+    .truncate = fuse_truncate,
+    .flush = fuse_flush,
+    .fsync = fuse_fsync,
     .release = fuse_release,
     .init = null,
     .destroy = null,
@@ -496,6 +666,76 @@ fn hasNestedFiles(app_state: *AppState, path: []const u8) !bool {
     defer rows.deinit();
 
     return rows.next() != null;
+}
+
+// Helper function to update file content in database (equivalent to Haskell's myFuseWrite SQL)
+fn updateFileContent(app_state: *AppState, filename: []const u8, content: []const u8) !void {
+    try app_state.conn.exec(
+        \\INSERT INTO files (filename, filecontent) VALUES (?, ?)
+        \\ON CONFLICT(filename) DO UPDATE SET filecontent = ?
+    , .{ filename, content, content });
+}
+
+// Helper function to delete file from database (equivalent to Haskell's myFuseRemoveLink SQL)
+fn deleteFile(app_state: *AppState, filename: []const u8) !void {
+    try app_state.conn.exec("DELETE FROM files WHERE filename = ?", .{filename});
+}
+
+// Helper function to check if file exists in database
+fn fileExists(app_state: *AppState, filename: []const u8) !bool {
+    var rows = try app_state.conn.rows("SELECT 1 FROM files WHERE filename = ? LIMIT 1", .{filename});
+    defer rows.deinit();
+
+    return rows.next() != null;
+}
+
+// Helper function to read file content at specific offset using SQL SUBSTR
+fn readFileContentAtOffset(app_state: *AppState, filename: []const u8, offset: usize, size: usize) ![]u8 {
+    // SQLite SUBSTR is 1-indexed, so offset+1
+    var rows = try app_state.conn.rows("SELECT SUBSTR(filecontent, ?, ?) FROM files WHERE filename = ? LIMIT 1", .{ offset + 1, size, filename });
+    defer rows.deinit();
+
+    if (rows.next()) |row| {
+        const content = row.get([]const u8, 0);
+        // TODO: This truncates at the first null byte due to C string handling.
+        // Files extended with ZEROBLOB will be truncated when read. Need to use
+        // SQLite's blob API with explicit length (sqlite3_column_bytes) instead
+        // of treating blob data as null-terminated strings.
+        // Make a copy since row data is temporary
+        return try app_state.allocator.dupe(u8, content);
+    }
+
+    // File not found or empty result - return empty slice
+    return try app_state.allocator.alloc(u8, 0);
+}
+
+// Helper function to write file content at specific offset using SQL substring operations
+fn writeFileContentAtOffset(app_state: *AppState, filename: []const u8, offset: usize, data: []const u8) !void {
+    // Use SQL to concatenate: SUBSTR(content, 1, offset) + new_data + SUBSTR(content, offset+data_len+1)
+    // SQLite SUBSTR is 1-indexed
+    try app_state.conn.exec(
+        \\UPDATE files SET filecontent =
+        \\    SUBSTR(filecontent, 1, ?) || ? || SUBSTR(filecontent, ?)
+        \\WHERE filename = ?
+    , .{ offset, data, offset + data.len + 1, filename });
+}
+
+// Helper function to truncate file content using SQL operations
+fn truncateFileContent(app_state: *AppState, filename: []const u8, new_length: usize) !void {
+    if (new_length == 0) {
+        // Truncate to empty
+        try app_state.conn.exec("UPDATE files SET filecontent = '' WHERE filename = ?", .{filename});
+    } else {
+        // Truncate or extend using SQL SUBSTR and padding
+        try app_state.conn.exec(
+            \\UPDATE files SET filecontent =
+            \\    CASE
+            \\        WHEN LENGTH(filecontent) > ? THEN SUBSTR(filecontent, 1, ?)
+            \\        ELSE filecontent || ZEROBLOB(? - LENGTH(filecontent))
+            \\    END
+            \\WHERE filename = ?
+        , .{ new_length, new_length, new_length, filename });
+    }
 }
 
 // Convert C string to Zig slice (helper for FUSE paths)
