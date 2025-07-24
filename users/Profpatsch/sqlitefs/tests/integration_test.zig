@@ -57,12 +57,8 @@ fn readCurrentStderr(allocator: std.mem.Allocator, child_process: *std.process.C
     return &[_]u8{};
 }
 
-const ProcessConfig = union(enum) {
-    direct: []const u8,
-    cabal: void,
-};
 
-fn testFileLifecycle(process_config: ProcessConfig, impl_name: []const u8) !void {
+fn testFileLifecycle(exe_path: []const u8, impl_name: []const u8) !void {
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa.deinit();
     var arena = std.heap.ArenaAllocator.init(gpa.allocator());
@@ -86,10 +82,7 @@ fn testFileLifecycle(process_config: ProcessConfig, impl_name: []const u8) !void
     const mount_point = try tmp_dir.dir.realpathAlloc(allocator, "mount");
 
     // Start sqlitefs process
-    var child_process = switch (process_config) {
-        .direct => |exe_path| std.process.Child.init(&.{ exe_path, "-f", mount_point, test_db_path }, allocator),
-        .cabal => std.process.Child.init(&.{ "cabal", "run", "exe:sqlitefs", "--", "-f", mount_point, test_db_path }, allocator),
-    };
+    var child_process = std.process.Child.init(&.{ exe_path, "-f", mount_point, test_db_path }, allocator);
     child_process.stdout_behavior = .Pipe;
     child_process.stderr_behavior = .Pipe;
 
@@ -300,9 +293,10 @@ fn testFileLifecycle(process_config: ProcessConfig, impl_name: []const u8) !void
 
 test "file lifecycle (zig)" {
     const exe_path = build_options.sqlitefs_zig_exe_path;
-    try testFileLifecycle(.{ .direct = exe_path }, "Zig");
+    try testFileLifecycle(exe_path, "Zig");
 }
 
 test "file lifecycle (haskell)" {
-    try testFileLifecycle(.cabal, "Haskell");
+    const haskell_exe_path = build_options.sqlitefs_haskell_exe_path;
+    try testFileLifecycle(haskell_exe_path, "Haskell");
 }
