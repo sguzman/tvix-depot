@@ -108,7 +108,13 @@ fn testAddSingleFile(process_config: ProcessConfig, impl_name: []const u8) !void
     errdefer {
         // Clean up FUSE mount point on error
         var cleanup_mount = std.process.Child.init(&.{ "fusermount", "-u", mount_point }, allocator);
-        _ = cleanup_mount.spawnAndWait() catch {};
+        if (cleanup_mount.spawnAndWait()) |cleanup_result| {
+            if (cleanup_result.Exited != 0) {
+                std.debug.print("Warning: fusermount cleanup failed with exit code: {}\n", .{cleanup_result.Exited});
+            }
+        } else |err| {
+            std.debug.print("Warning: Failed to spawn fusermount cleanup: {}\n", .{err});
+        }
     }
 
     // Wait for FUSE initialization with timeout
@@ -254,7 +260,13 @@ fn testAddSingleFile(process_config: ProcessConfig, impl_name: []const u8) !void
 
     // Clean up FUSE mount point (especially important for Haskell implementation)
     var fusermount_cleanup = std.process.Child.init(&.{ "fusermount", "-u", mount_point }, allocator);
-    _ = fusermount_cleanup.spawnAndWait() catch {};
+    if (fusermount_cleanup.spawnAndWait()) |cleanup_result| {
+        if (cleanup_result.Exited != 0) {
+            std.debug.print("Warning: fusermount cleanup failed with exit code: {}\n", .{cleanup_result.Exited});
+        }
+    } else |err| {
+        std.debug.print("Warning: Failed to spawn fusermount cleanup: {}\n", .{err});
+    }
 }
 
 test "add single file (zig)" {

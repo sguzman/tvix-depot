@@ -155,7 +155,7 @@ myFuseGetFileStat conn envReadOnly path = do
       queryNamedWith
         conn
         [sql|
-          SELECT filecontent, (SELECT 1 FROM files WHERE filename LIKE :path || '/%' LIMIT 1) as has_nested
+          SELECT filecontent, COALESCE((SELECT 1 FROM files WHERE filename LIKE :path || '/%' LIMIT 1), 0) as has_nested
           FROM files
           WHERE filename = :path
           LIMIT 1
