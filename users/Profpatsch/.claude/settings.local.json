@@ -28,7 +28,9 @@
       "WebFetch(domain:github.com)",
       "Bash(fusermount:*)",
       "Bash(true)",
-      "Bash(cat:*)"
+      "Bash(cat:*)",
+      "Bash(mkdir:*)",
+      "Bash(tmux kill-session:*)"
     ],
     "deny": []
   }

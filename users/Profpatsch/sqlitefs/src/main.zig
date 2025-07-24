@@ -83,6 +83,9 @@ const AppState = struct {
         defer allocator.free(db_path_z);
         const conn = try zqlite.Conn.init(db_path_z, zqlite.c.SQLITE_OPEN_CREATE | zqlite.c.SQLITE_OPEN_READWRITE);
 
+        // Set busy timeout to handle concurrent access
+        try conn.busyTimeout(5000); // 5 second timeout
+
         // Default to read-write, we'll determine actual mode based on table type
         return Self{
             .conn = conn,
@@ -606,6 +609,12 @@ pub fn main() !void {
             try createFilesTable(&app_state);
             std.debug.print("Table '{s}' created successfully, mounting read-write\n", .{table_name});
             app_state.read_mode = .read_write;
+            
+            // Enable WAL mode for better concurrency in read-write mode
+            app_state.conn.exec("PRAGMA journal_mode=WAL", .{}) catch |err| {
+                std.debug.print("Warning: Failed to enable WAL mode: {}\n", .{err});
+                std.debug.print("Continuing with default journal mode\n", .{});
+            };
         },
         .view => {
             std.debug.print("Table '{s}' is a view, mounting read-only\n", .{table_name});
@@ -614,6 +623,12 @@ pub fn main() !void {
         .table => {
             std.debug.print("Table '{s}' is a table, mounting read-write\n", .{table_name});
             app_state.read_mode = .read_write;
+            
+            // Enable WAL mode for better concurrency in read-write mode
+            app_state.conn.exec("PRAGMA journal_mode=WAL", .{}) catch |err| {
+                std.debug.print("Warning: Failed to enable WAL mode: {}\n", .{err});
+                std.debug.print("Continuing with default journal mode\n", .{});
+            };
         },
         .unknown => |type_name| {
             std.debug.print("Table '{s}' is of unknown type '{s}', mounting read-only\n", .{ table_name, type_name });

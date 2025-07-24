@@ -3,7 +3,7 @@
 module Sqlitefs where
 
 import Builder
-import Control.Exception (Exception (displayException))
+import Control.Exception (Exception (displayException), catch)
 import Data.ByteString qualified as B
 import Data.ByteString qualified as ByteString
 import Data.Error.Tree (errorTreeContext)
@@ -105,6 +105,10 @@ main = do
           putStderrLn [fmt|No table named '{tableName}' exists, creating it|]
           createTestTable conn
           putStderrLn [fmt|Table '{tableName}' created successfully, mounting read-write|]
+          -- Enable WAL mode for better concurrency in read-write mode
+          Sqlite.execute_ conn "PRAGMA journal_mode=WAL" `Control.Exception.catch` \(e :: Sqlite.SQLError) -> do
+            putStderrLn [fmt|Warning: Failed to enable WAL mode: {displayException e}|]
+            putStderrLn "Continuing with default journal mode"
           pure EnvReadWrite
         ((name, type_) : _ :: [(Text, Text)]) -> do
           -- TODO: also detect here if the columns we want are there
@@ -117,6 +121,10 @@ main = do
               pure EnvReadOnly
             "table" -> do
               putStderrLn [fmt|Table "{name}" is a table, mounting read-write|]
+              -- Enable WAL mode for better concurrency in read-write mode
+              Sqlite.execute_ conn "PRAGMA journal_mode=WAL" `Control.Exception.catch` \(e :: Sqlite.SQLError) -> do
+                putStderrLn [fmt|Warning: Failed to enable WAL mode: {displayException e}|]
+                putStderrLn "Continuing with default journal mode"
               pure EnvReadWrite
             other -> do
               putStderrLn [fmt|Table "{name}" is of unknown type "{other}", mounting read-only|]
@@ -420,6 +428,8 @@ fileStat envReadOnly fileSize entryType ctx =
 withSqlite :: String -> (Sqlite.Connection -> IO a) -> IO a
 withSqlite fileName inner = Sqlite.withConnection fileName $ \conn -> do
   Sqlite.setTrace conn (Just (\msg -> hPutStrLn stderr (textToString [fmt|{fileName}: {msg}|])))
+  -- Set busy timeout for better concurrent access handling
+  Sqlite.execute_ conn "PRAGMA busy_timeout = 5000"
   inner conn
 
 queryNamedWith :: Sqlite.Connection -> Sqlite.Query -> [NamedParam] -> Parse.Parse [Sqlite.SQLData] a -> IO [a]

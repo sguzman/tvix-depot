@@ -20,10 +20,10 @@ const NonBlockingStderr = struct {
         return NonBlockingStderr{ .file = stderr };
     }
 
-    fn readChunk(self: NonBlockingStderr, buffer: []u8) StderrReadResult {
+    fn readChunk(self: NonBlockingStderr, buffer: []u8) !StderrReadResult {
         const bytes_read = self.file.read(buffer) catch |err| switch (err) {
             error.WouldBlock => return .would_block,
-            else => return .eof,
+            else => return err,
         };
 
         if (bytes_read == 0) return .eof;
@@ -32,7 +32,7 @@ const NonBlockingStderr = struct {
     }
 };
 
-fn readCurrentStderr(allocator: std.mem.Allocator, child_process: *std.process.Child) []const u8 {
+fn readCurrentStderr(allocator: std.mem.Allocator, child_process: *std.process.Child) ![]const u8 {
     if (child_process.stderr) |stderr| {
         const nb_stderr = NonBlockingStderr.init(stderr) catch |err| {
             std.debug.print("Failed to make stderr non-blocking: {}\n", .{err});
@@ -44,7 +44,7 @@ fn readCurrentStderr(allocator: std.mem.Allocator, child_process: *std.process.C
         var read_buffer: [1024]u8 = undefined;
 
         while (true) {
-            switch (nb_stderr.readChunk(&read_buffer)) {
+            switch (try nb_stderr.readChunk(&read_buffer)) {
                 .data => |chunk| {
                     stderr_buffer.appendSlice(chunk) catch break;
                 },
@@ -62,7 +62,7 @@ const ProcessConfig = union(enum) {
     cabal: void,
 };
 
-fn testAddSingleFile(process_config: ProcessConfig, impl_name: []const u8) !void {
+fn testFileLifecycle(process_config: ProcessConfig, impl_name: []const u8) !void {
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa.deinit();
     var arena = std.heap.ArenaAllocator.init(gpa.allocator());
@@ -80,16 +80,6 @@ fn testAddSingleFile(process_config: ProcessConfig, impl_name: []const u8) !void
     test_db_file.close();
 
     const test_db_path = try tmp_dir.dir.realpathAlloc(allocator, "test.db");
-
-    // Initialize database with schema
-    {
-        const db_path_z = try allocator.dupeZ(u8, test_db_path);
-
-        const conn = try zqlite.Conn.init(db_path_z, zqlite.c.SQLITE_OPEN_CREATE | zqlite.c.SQLITE_OPEN_READWRITE);
-        defer conn.close();
-
-        try conn.exec("CREATE TABLE files (filename TEXT PRIMARY KEY, filecontent BLOB)", .{});
-    }
 
     // Create temporary mount point
     try tmp_dir.dir.makeDir("mount");
@@ -132,7 +122,7 @@ fn testAddSingleFile(process_config: ProcessConfig, impl_name: []const u8) !void
 
         while (std.time.milliTimestamp() - start_time < init_timeout_ms) {
             var read_buffer: [256]u8 = undefined;
-            switch (nb_stderr.readChunk(&read_buffer)) {
+            switch (try nb_stderr.readChunk(&read_buffer)) {
                 .data => |chunk| {
                     all_stderr.appendSlice(chunk) catch break;
 
@@ -223,7 +213,7 @@ fn testAddSingleFile(process_config: ProcessConfig, impl_name: []const u8) !void
         conn.exec("VACUUM INTO ?", .{debug_db_path}) catch {};
 
         // Read any remaining stderr output for debugging
-        const current_stderr = readCurrentStderr(allocator, &child_process);
+        const current_stderr = readCurrentStderr(allocator, &child_process) catch &[_]u8{};
 
         std.debug.print("Error opening database. Debug copy saved to: {s}\n", .{debug_db_path});
         std.debug.print("Additional stderr output: {s}\n", .{current_stderr});
@@ -242,7 +232,7 @@ fn testAddSingleFile(process_config: ProcessConfig, impl_name: []const u8) !void
         conn.exec("VACUUM INTO ?", .{debug_db_path}) catch {};
 
         // Read any remaining stderr output for debugging
-        const current_stderr = readCurrentStderr(allocator, &child_process);
+        const current_stderr = readCurrentStderr(allocator, &child_process) catch &[_]u8{};
 
         std.debug.print("No row found for 'test.txt'. Debug copy saved to: {s}\n", .{debug_db_path});
         std.debug.print("Additional stderr output: {s}\n", .{current_stderr});
@@ -254,9 +244,48 @@ fn testAddSingleFile(process_config: ProcessConfig, impl_name: []const u8) !void
 
     try testing.expectEqualStrings(test_content, read_content);
 
+    // Test: Delete the file
+    std.debug.print("Testing file deletion...\n", .{});
+    std.fs.cwd().deleteFile(test_file_path) catch |err| {
+        std.debug.print("Failed to delete file {s}: {}\n", .{ test_file_path, err });
+        return err;
+    };
+
+    std.debug.print("File deleted successfully\n", .{});
+
+    // Verify file no longer exists in filesystem
+    if (std.fs.cwd().readFileAlloc(allocator, test_file_path, 1024)) |_| {
+        std.debug.print("ERROR: File still readable after deletion!\n", .{});
+        try testing.expect(false);
+    } else |err| switch (err) {
+        error.FileNotFound => {
+            std.debug.print("Confirmed: File not found in filesystem after deletion\n", .{});
+        },
+        else => {
+            std.debug.print("Unexpected error reading deleted file: {}\n", .{err});
+            return err;
+        },
+    }
+
+    // Verify file was removed from database (while FUSE process is still running)
+    const db_path_z_concurrent = try allocator.dupeZ(u8, test_db_path);
+    const conn_concurrent = try zqlite.Conn.init(db_path_z_concurrent, zqlite.c.SQLITE_OPEN_READONLY);
+    defer conn_concurrent.close();
+
+    var rows_after_delete_concurrent = try conn_concurrent.rows("SELECT filename FROM files WHERE filename = ?", .{"test.txt"});
+    defer rows_after_delete_concurrent.deinit();
+
+    if (rows_after_delete_concurrent.next()) |_| {
+        std.debug.print("ERROR: File still exists in database after deletion (concurrent check)!\n", .{});
+        try testing.expect(false);
+    } else {
+        std.debug.print("Confirmed: File removed from database after deletion (concurrent check)\n", .{});
+    }
+
     // Kill the child process
     _ = child_process.kill() catch {};
     _ = try child_process.wait();
+
 
     // Clean up FUSE mount point (especially important for Haskell implementation)
     var fusermount_cleanup = std.process.Child.init(&.{ "fusermount", "-u", mount_point }, allocator);
@@ -269,11 +298,11 @@ fn testAddSingleFile(process_config: ProcessConfig, impl_name: []const u8) !void
     }
 }
 
-test "add single file (zig)" {
+test "file lifecycle (zig)" {
     const exe_path = build_options.sqlitefs_zig_exe_path;
-    try testAddSingleFile(.{ .direct = exe_path }, "Zig");
+    try testFileLifecycle(.{ .direct = exe_path }, "Zig");
 }
 
-test "add single file (haskell)" {
-    try testAddSingleFile(.cabal, "Haskell");
+test "file lifecycle (haskell)" {
+    try testFileLifecycle(.cabal, "Haskell");
 }
