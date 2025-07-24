@@ -112,4 +112,22 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_lib_unit_tests.step);
     test_step.dependOn(&run_exe_unit_tests.step);
+
+    // Integration tests
+    const test_options = b.addOptions();
+    test_options.addOptionPath("sqlitefs_exe_path", exe.getEmittedBin());
+
+    const integration_tests = b.addTest(.{
+        .root_source_file = b.path("tests/integration_test.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    integration_tests.linkLibC();
+    integration_tests.linkSystemLibrary("sqlite3");
+    integration_tests.root_module.addImport("zqlite", zqlite.module("zqlite"));
+    integration_tests.root_module.addOptions("build_options", test_options);
+
+    const integration_test_step = b.step("test-fuse", "Run FUSE integration tests");
+    const run_integration_tests = b.addRunArtifact(integration_tests);
+    integration_test_step.dependOn(&run_integration_tests.step);
 }

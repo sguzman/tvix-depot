@@ -4,6 +4,7 @@ const fuse = @cImport({
     @cDefine("_FILE_OFFSET_BITS", "64");
     @cDefine("FUSE_USE_VERSION", "25");
     @cInclude("fuse.h");
+    @cInclude("fuse/fuse_opt.h");
     @cInclude("errno.h");
 });
 
@@ -517,6 +518,11 @@ fn fuse_release(path: [*c]const u8, fi: ?*fuse.struct_fuse_file_info) callconv(.
     return 0;
 }
 
+fn fuse_init() callconv(.C) ?*anyopaque {
+    std.debug.print("FUSE_INIT_COMPLETE\n", .{});
+    return null;
+}
+
 const fuse_operations = fuse.fuse_operations_compat25{
     .getattr = fuse_getattr,
     .readdir = fuse_readdir,
@@ -529,7 +535,7 @@ const fuse_operations = fuse.fuse_operations_compat25{
     .flush = fuse_flush,
     .fsync = fuse_fsync,
     .release = fuse_release,
-    .init = null,
+    .init = fuse_init,
     .destroy = null,
     .access = null,
 };
@@ -543,8 +549,51 @@ pub fn main() !void {
     const args = try std.process.argsAlloc(allocator);
     defer std.process.argsFree(allocator, args);
 
+    // Find -- separator in command line
+    var dash_dash_index: ?usize = null;
+    for (args, 0..) |arg, i| {
+        if (std.mem.eql(u8, arg, "--")) {
+            dash_dash_index = i;
+            break;
+        }
+    }
+
+    // Determine database path based on -- presence
+    const database_path = if (dash_dash_index) |dd_idx| blk: {
+        if (dd_idx + 1 < args.len) {
+            break :blk args[dd_idx + 1];
+        } else {
+            std.debug.panic("Error: -- found but no database path argument follows\n", .{});
+        }
+    } else blk: {
+        if (args.len > 1) {
+            break :blk args[args.len - 1];
+        } else {
+            std.debug.panic("Error: No database path provided. Usage: sqlitefs [options] mountpoint [-- dbpath] or sqlitefs [options] mountpoint dbpath\n", .{});
+        }
+    };
+
+    std.debug.print("Using database path: {s}\n", .{database_path});
+
+    // Remove database path and -- from argv for FUSE
+    var filtered_args = std.ArrayList([:0]u8).init(allocator);
+    defer filtered_args.deinit();
+
+    for (args) |arg| {
+        // Skip the database path and -- separator
+        if (std.mem.eql(u8, arg, database_path) and !std.mem.eql(u8, arg, args[0])) {
+            // Don't add database path (unless it's the program name)
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--")) {
+            // Don't add -- separator
+            continue;
+        }
+        try filtered_args.append(arg);
+    }
+
     // Initialize app state with database connection
-    var app_state = try AppState.init(allocator, "test.db");
+    var app_state = try AppState.init(allocator, database_path);
     defer app_state.deinit();
 
     // Determine if table exists and its type (mirroring Haskell logic)
@@ -575,16 +624,16 @@ pub fn main() !void {
     // Set global state for FUSE operations
     g_app_state = &app_state;
 
-    // Convert arguments to C format for FUSE
-    var c_args = try allocator.alloc([*c]u8, args.len);
+    // Convert filtered args to C format for FUSE
+    var c_args = try allocator.alloc([*c]u8, filtered_args.items.len);
     defer allocator.free(c_args);
 
-    for (args, 0..) |arg, i| {
+    for (filtered_args.items, 0..) |arg, i| {
         c_args[i] = @constCast(@ptrCast(arg.ptr));
     }
 
-    // Start FUSE filesystem with actual command line arguments
-    _ = fuse.fuse_main_real_compat25(@intCast(args.len), c_args.ptr, &fuse_operations, @sizeOf(fuse.fuse_operations_compat25));
+    // Start FUSE filesystem with filtered arguments
+    _ = fuse.fuse_main_real_compat25(@intCast(filtered_args.items.len), c_args.ptr, &fuse_operations, @sizeOf(fuse.fuse_operations_compat25));
 }
 
 const TableInfo = union(enum) {
