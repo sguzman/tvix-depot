@@ -3,10 +3,73 @@ const zqlite = @import("zqlite");
 const build_options = @import("build_options");
 const testing = std.testing;
 
-test "add single file" {
+const StderrReadResult = union(enum) {
+    data: []const u8,
+    would_block,
+    eof,
+};
+
+const NonBlockingStderr = struct {
+    file: std.fs.File,
+
+    fn init(stderr: std.fs.File) !NonBlockingStderr {
+        // Make stderr non-blocking
+        const flags = try std.posix.fcntl(stderr.handle, std.posix.F.GETFL, 0);
+        _ = try std.posix.fcntl(stderr.handle, std.posix.F.SETFL, flags | 0x800); // O_NONBLOCK = 0x800
+
+        return NonBlockingStderr{ .file = stderr };
+    }
+
+    fn readChunk(self: NonBlockingStderr, buffer: []u8) StderrReadResult {
+        const bytes_read = self.file.read(buffer) catch |err| switch (err) {
+            error.WouldBlock => return .would_block,
+            else => return .eof,
+        };
+
+        if (bytes_read == 0) return .eof;
+
+        return .{ .data = buffer[0..bytes_read] };
+    }
+};
+
+fn readCurrentStderr(allocator: std.mem.Allocator, child_process: *std.process.Child) []const u8 {
+    if (child_process.stderr) |stderr| {
+        const nb_stderr = NonBlockingStderr.init(stderr) catch |err| {
+            std.debug.print("Failed to make stderr non-blocking: {}\n", .{err});
+            return &[_]u8{};
+        };
+
+        var stderr_buffer = std.ArrayList(u8).init(allocator);
+        defer stderr_buffer.deinit();
+        var read_buffer: [1024]u8 = undefined;
+
+        while (true) {
+            switch (nb_stderr.readChunk(&read_buffer)) {
+                .data => |chunk| {
+                    stderr_buffer.appendSlice(chunk) catch break;
+                },
+                .would_block, .eof => break,
+            }
+        }
+
+        return stderr_buffer.toOwnedSlice() catch &[_]u8{};
+    }
+    return &[_]u8{};
+}
+
+const ProcessConfig = union(enum) {
+    direct: []const u8,
+    cabal: void,
+};
+
+fn testAddSingleFile(process_config: ProcessConfig, impl_name: []const u8) !void {
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
     defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+    var arena = std.heap.ArenaAllocator.init(gpa.allocator());
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    std.debug.print("Testing {s} implementation\n", .{impl_name});
 
     // Create temporary mount point
     var tmp_dir = std.testing.tmpDir(.{});
@@ -17,12 +80,10 @@ test "add single file" {
     test_db_file.close();
 
     const test_db_path = try tmp_dir.dir.realpathAlloc(allocator, "test.db");
-    defer allocator.free(test_db_path);
 
     // Initialize database with schema
     {
         const db_path_z = try allocator.dupeZ(u8, test_db_path);
-        defer allocator.free(db_path_z);
 
         const conn = try zqlite.Conn.init(db_path_z, zqlite.c.SQLITE_OPEN_CREATE | zqlite.c.SQLITE_OPEN_READWRITE);
         defer conn.close();
@@ -33,18 +94,22 @@ test "add single file" {
     // Create temporary mount point
     try tmp_dir.dir.makeDir("mount");
     const mount_point = try tmp_dir.dir.realpathAlloc(allocator, "mount");
-    defer allocator.free(mount_point);
-
-    // Get executable path
-    const exe_path = build_options.sqlitefs_exe_path;
 
     // Start sqlitefs process
-    var child_process = std.process.Child.init(&.{ exe_path, "-f", mount_point, test_db_path }, allocator);
+    var child_process = switch (process_config) {
+        .direct => |exe_path| std.process.Child.init(&.{ exe_path, "-f", mount_point, test_db_path }, allocator),
+        .cabal => std.process.Child.init(&.{ "cabal", "run", "exe:sqlitefs", "--", "-f", mount_point, test_db_path }, allocator),
+    };
     child_process.stdout_behavior = .Pipe;
     child_process.stderr_behavior = .Pipe;
 
     try child_process.spawn();
     defer _ = child_process.kill() catch {};
+    errdefer {
+        // Clean up FUSE mount point on error
+        var cleanup_mount = std.process.Child.init(&.{ "fusermount", "-u", mount_point }, allocator);
+        _ = cleanup_mount.spawnAndWait() catch {};
+    }
 
     // Wait for FUSE initialization with timeout
     const init_timeout_ms = 5000;
@@ -54,33 +119,32 @@ test "add single file" {
     defer all_stderr.deinit();
 
     if (child_process.stderr) |stderr| {
-        // Make stderr non-blocking
-        const flags = std.posix.fcntl(stderr.handle, std.posix.F.GETFL, 0) catch 0;
-        _ = std.posix.fcntl(stderr.handle, std.posix.F.SETFL, flags | 0x800) catch {}; // O_NONBLOCK = 0x800
+        const nb_stderr = NonBlockingStderr.init(stderr) catch |err| {
+            std.debug.print("Failed to make stderr non-blocking: {}\n", .{err});
+            return error.StderrConfigError;
+        };
 
         while (std.time.milliTimestamp() - start_time < init_timeout_ms) {
             var read_buffer: [256]u8 = undefined;
-            const bytes_read = stderr.read(&read_buffer) catch |err| switch (err) {
-                error.WouldBlock => {
+            switch (nb_stderr.readChunk(&read_buffer)) {
+                .data => |chunk| {
+                    all_stderr.appendSlice(chunk) catch break;
+
+                    // Check if we've seen the init message
+                    if (std.mem.indexOf(u8, all_stderr.items, "FUSE_INIT_COMPLETE")) |_| {
+                        fuse_initialized = true;
+                        break;
+                    }
+                },
+                .would_block => {
                     // No data available, sleep and try again
                     std.time.sleep(50 * std.time.ns_per_ms);
                     continue;
                 },
-                else => |e| {
-                    std.debug.print("Error reading stderr: {}\n", .{e});
+                .eof => {
+                    std.debug.print("Stderr EOF during init\n", .{});
                     break;
                 },
-            };
-
-            if (bytes_read == 0) break; // EOF
-
-            // Append to our buffer
-            all_stderr.appendSlice(read_buffer[0..bytes_read]) catch break;
-
-            // Check if we've seen the init message
-            if (std.mem.indexOf(u8, all_stderr.items, "FUSE_INIT_COMPLETE")) |_| {
-                fuse_initialized = true;
-                break;
             }
         }
 
@@ -94,21 +158,28 @@ test "add single file" {
 
     std.debug.print("FUSE initialization completed successfully\n", .{});
 
-    // Check if the filesystem is actually mounted using mount(1)
-    var mount_check = std.process.Child.init(&.{ "mount", "-t", "fuse.sqlitefs" }, allocator);
+    // Check if our specific mount point is actually mounted
+    var mount_check = std.process.Child.init(&.{"mount"}, allocator);
     mount_check.stdout_behavior = .Pipe;
     mount_check.stderr_behavior = .Pipe;
 
     _ = mount_check.spawnAndWait() catch {};
     if (mount_check.stdout) |stdout| {
         const mount_output = try stdout.readToEndAlloc(allocator, 4096);
-        defer allocator.free(mount_output);
-        std.debug.print("FUSE mounts:\n{s}\n", .{mount_output});
+
+        // Filter for our specific mount point
+        if (std.mem.indexOf(u8, mount_output, mount_point)) |_| {
+            std.debug.print("Mount point {s} is mounted\n", .{mount_point});
+        } else {
+            std.debug.print("Mount point {s} is NOT mounted\n", .{mount_point});
+        }
+
+        // Show all mounts for debugging
+        std.debug.print("All mounts:\n{s}\n", .{mount_output});
     }
 
     // Test: Create a file through the filesystem
     const test_file_path = try std.fs.path.join(allocator, &.{ mount_point, "test.txt" });
-    defer allocator.free(test_file_path);
 
     const test_content = "Hello, SQLiteFS!";
 
@@ -134,19 +205,22 @@ test "add single file" {
         std.debug.print("This suggests FUSE mount is not working\n", .{});
         return err;
     };
-    defer allocator.free(immediate_read);
     std.debug.print("Immediate read back successful, content: '{s}'\n", .{immediate_read});
 
     // Verify file exists in database
     const db_path_z = try allocator.dupeZ(u8, test_db_path);
-    defer allocator.free(db_path_z);
 
     const conn = try zqlite.Conn.init(db_path_z, zqlite.c.SQLITE_OPEN_READONLY);
     errdefer {
         // Create persistent copy of database for debugging
         const debug_db_path = "/tmp/sqlitefs_test_failure.db";
         conn.exec("VACUUM INTO ?", .{debug_db_path}) catch {};
+
+        // Read any remaining stderr output for debugging
+        const current_stderr = readCurrentStderr(allocator, &child_process);
+
         std.debug.print("Error opening database. Debug copy saved to: {s}\n", .{debug_db_path});
+        std.debug.print("Additional stderr output: {s}\n", .{current_stderr});
     }
     defer conn.close();
 
@@ -161,32 +235,33 @@ test "add single file" {
         const debug_db_path = "/tmp/sqlitefs_test_failure.db";
         conn.exec("VACUUM INTO ?", .{debug_db_path}) catch {};
 
-        // Also check what files exist in the database
-        var all_rows = conn.rows("SELECT filename, length(filecontent) FROM files", .{}) catch |err| {
-            std.debug.print("Error querying all files: {}\n", .{err});
-            try testing.expect(false);
-            return;
-        };
-        defer all_rows.deinit();
-
-        std.debug.print("Files in database:\n", .{});
-        while (all_rows.next()) |row| {
-            const filename = row.get([]const u8, 0);
-            const content_len = row.get(i64, 1);
-            std.debug.print("  - {s} (length: {})\n", .{ filename, content_len });
-        }
+        // Read any remaining stderr output for debugging
+        const current_stderr = readCurrentStderr(allocator, &child_process);
 
         std.debug.print("No row found for 'test.txt'. Debug copy saved to: {s}\n", .{debug_db_path});
+        std.debug.print("Additional stderr output: {s}\n", .{current_stderr});
         try testing.expect(false); // No row found
     }
 
     // Verify file can be read back through filesystem
     const read_content = try std.fs.cwd().readFileAlloc(allocator, test_file_path, 1024);
-    defer allocator.free(read_content);
 
     try testing.expectEqualStrings(test_content, read_content);
 
     // Kill the child process
     _ = child_process.kill() catch {};
     _ = try child_process.wait();
+
+    // Clean up FUSE mount point (especially important for Haskell implementation)
+    var fusermount_cleanup = std.process.Child.init(&.{ "fusermount", "-u", mount_point }, allocator);
+    _ = fusermount_cleanup.spawnAndWait() catch {};
+}
+
+test "add single file (zig)" {
+    const exe_path = build_options.sqlitefs_zig_exe_path;
+    try testAddSingleFile(.{ .direct = exe_path }, "Zig");
+}
+
+test "add single file (haskell)" {
+    try testAddSingleFile(.cabal, "Haskell");
 }

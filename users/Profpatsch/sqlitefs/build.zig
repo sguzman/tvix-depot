@@ -115,7 +115,14 @@ pub fn build(b: *std.Build) void {
 
     // Integration tests
     const test_options = b.addOptions();
-    test_options.addOptionPath("sqlitefs_exe_path", exe.getEmittedBin());
+    test_options.addOptionPath("sqlitefs_zig_exe_path", exe.getEmittedBin());
+    
+    // Build Haskell executable via cabal
+    const cabal_build = b.addSystemCommand(&.{ "cabal", "build", "exe:sqlitefs" });
+    cabal_build.setCwd(b.path("."));
+    
+    // For Haskell, we'll use cabal run instead of direct binary path
+    test_options.addOption([]const u8, "sqlitefs_haskell_exe_cmd", "cabal run exe:sqlitefs --");
 
     const integration_tests = b.addTest(.{
         .root_source_file = b.path("tests/integration_test.zig"),
@@ -129,5 +136,6 @@ pub fn build(b: *std.Build) void {
 
     const integration_test_step = b.step("test-fuse", "Run FUSE integration tests");
     const run_integration_tests = b.addRunArtifact(integration_tests);
+    run_integration_tests.step.dependOn(&cabal_build.step);
     integration_test_step.dependOn(&run_integration_tests.step);
 }

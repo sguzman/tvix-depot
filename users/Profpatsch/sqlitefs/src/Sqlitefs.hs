@@ -26,6 +26,7 @@ import MyLabel
 import MyPrelude
 import Parse qualified
 import System.Directory (XdgDirectory (..), createDirectoryIfMissing, getXdgDirectory)
+import System.Environment (getArgs, withArgs)
 import System.Exit (exitFailure)
 import System.Fuse hiding (ReadOnly, ReadWrite, WriteOnly)
 import System.Fuse qualified as Fuse
@@ -58,16 +59,53 @@ data ReadWrite
 data ReadOnlyReason = IsView | ModeRequested
   deriving stock (Show, Eq)
 
+-- | Parse command line arguments to extract database path
+-- Supports: program [options] mountpoint [-- dbpath] or program [options] mountpoint dbpath
+parseArgs :: [String] -> IO String
+parseArgs args = case findDashDash args of
+  Just dashIndex -> 
+    case drop (dashIndex + 1) args of
+      (dbPath : _) -> pure dbPath
+      [] -> do
+        putStderrLn "Error: -- found but no database path argument follows"
+        exitFailure
+  Nothing ->
+    case reverse (filter (not . isPrefixOf "-") args) of
+      (dbPath : _) -> pure dbPath
+      [] -> do
+        putStderrLn "Error: No database path provided. Usage: sqlitefs [options] mountpoint [-- dbpath] or sqlitefs [options] mountpoint dbpath"
+        exitFailure
+  where
+    findDashDash :: [String] -> Maybe Int
+    findDashDash xs = List.findIndex (== "--") xs
+    
+    isPrefixOf :: String -> String -> Bool
+    isPrefixOf [] _ = True
+    isPrefixOf _ [] = False
+    isPrefixOf (x:xs) (y:ys) = x == y && isPrefixOf xs ys
+
+-- | Filter out database path and -- separator from arguments for FUSE
+filterDatabasePath :: [String] -> String -> [String]
+filterDatabasePath args dbPath = filter shouldKeep args
+  where
+    shouldKeep arg = arg /= dbPath && arg /= "--"
+
 main :: IO ()
 main = do
-  withSqlite "test.sqlite" $ \conn -> do
+  args <- getArgs
+  databasePath <- parseArgs args
+  let filteredArgs = filterDatabasePath args databasePath
+  putStderrLn $ "Using database path: " <> showToText databasePath
+  withSqlite databasePath $ \conn -> do
     let tableName = "files"
 
     envReadOnly <-
       Sqlite.queryNamed conn "SELECT name, type FROM sqlite_schema WHERE name = :name" [":name" := (tableName :: Text)] >>= \case
         [] -> do
-          putStderrLn [fmt|No table named {tableName} exists, aborting|]
-          exitFailure
+          putStderrLn [fmt|No table named '{tableName}' exists, creating it|]
+          createTestTable conn
+          putStderrLn [fmt|Table '{tableName}' created successfully, mounting read-write|]
+          pure EnvReadWrite
         ((name, type_) : _ :: [(Text, Text)]) -> do
           -- TODO: also detect here if the columns we want are there
           putStderrLn [fmt|Table "{name}" exists and is a {type_}|]
@@ -84,7 +122,7 @@ main = do
               putStderrLn [fmt|Table "{name}" is of unknown type "{other}", mounting read-only|]
               pure EnvReadOnly
 
-    fuseMain
+    withArgs filteredArgs $ fuseMain
       defaultFuseOps'
         { fuseGetFileStat = myFuseGetFileStat conn envReadOnly,
           fuseOpen = myFuseOpen conn envReadOnly,
@@ -179,8 +217,20 @@ myFuseOpen conn envReadOnly path mode flags = do
     (columnIdx 0 "filecontent" <&> sqlDataToBytestring)
     >>= \case
       [] -> do
-        putStderrLn $ "fuseOpen: file not found: " <> showToText path
-        pure $ Left eNOENT
+        putStderrLn $ "fuseOpen: file not found, creating: " <> showToText path
+        -- Create empty file when opening non-existent file for writing
+        case readWrite of
+          ReadOnly _ -> do
+            putStderrLn $ "fuseOpen: cannot create file in read-only mode: " <> showToText path
+            pure $ Left eNOENT
+          _ -> do
+            -- Create empty file in database
+            Sqlite.executeNamed
+              conn
+              "INSERT INTO files (filename, filecontent) VALUES (:path, :content) ON CONFLICT(filename) DO UPDATE SET filecontent = :content"
+              [":path" := (List.stripPrefix "/" path & fromMaybe path), ":content" := B.empty]
+            putStderrLn $ "fuseOpen: created empty file: " <> showToText path
+            pure $ Right $ t2 #content B.empty #readWrite readWrite
       (x : _) -> do
         putStderrLn $ "fuseOpen: file found: " <> showToText path
         pure $ Right $ t2 #content x #readWrite readWrite
@@ -489,7 +539,7 @@ defaultFuseOps' =
         putStderrLn $ "fuseAccess not implemented: " <> showToText (path, mode)
         pure eNOSYS,
       fuseInit = do
-        putStderrLn "fuseInit not implemented"
+        putStderrLn "FUSE_INIT_COMPLETE"
         pure (),
       fuseDestroy = do
         putStderrLn "fuseDestroy not implemented"
