@@ -892,18 +892,30 @@ getBestRecommendations opts = do
     [sql|
       WITH
         favorited_artists AS (
-          SELECT artist_id FROM redacted.artist_favourites
+          SELECT DISTINCT unnest(artist_ids) as artist_id
+          FROM redacted.torrents_json
+          WHERE transmission_torrent_hash IS NOT NULL
+          UNION
+          SELECT artist_id
+          FROM redacted.artist_favourites
         ),
         valid_recommendations AS (
           SELECT
             sa.artist_id as favorited_artist_id,
             sa.similar_artist_id as recommended_artist_id,
-            a.artist_name as favorited_artist_name
-          FROM redacted.similar_artists sa
+            a.artist_name as favorited_artist_name,
+            sa.rn
+          FROM (
+            SELECT
+              artist_id,
+              similar_artist_id,
+              ROW_NUMBER() OVER (PARTITION BY artist_id ORDER BY score DESC) as rn
+            FROM redacted.similar_artists
+            WHERE
+              artist_id IN (SELECT artist_id FROM favorited_artists)
+              AND similar_artist_id NOT IN (SELECT artist_id FROM favorited_artists)
+          ) sa
           JOIN redacted.artists a ON a.artist_id = sa.artist_id
-          WHERE
-            sa.artist_id IN (SELECT artist_id FROM favorited_artists)
-            AND sa.similar_artist_id NOT IN (SELECT artist_id FROM favorited_artists)
         ),
         top_recommendations AS (
           SELECT DISTINCT ON (rec_id)
@@ -931,30 +943,35 @@ getBestRecommendations opts = do
           ORDER BY
             rec_id,
             t.seeding_weight DESC
+        ),
+        final_unsorted AS (
+          SELECT
+            tr.group_id,
+            tr.torrent_id,
+            tr.seeding_weight,
+            tr.release_type,
+            tr.artists,
+            tr.group_name,
+            tr.group_year,
+            tr.has_torrent_file,
+            tr.transmission_torrent_hash,
+            tr.torrent_format,
+            (
+              SELECT json_agg(
+                json_build_object(
+                  'favorited_artist_id', vr2.favorited_artist_id,
+                  'favorited_artist_name', vr2.favorited_artist_name,
+                  'recommended_artist_id', vr2.recommended_artist_id
+                )
+              )
+              FROM valid_recommendations vr2
+              WHERE ARRAY[vr2.recommended_artist_id] <@ tr.artist_ids
+            ) as recommendation_mappings
+          FROM top_recommendations tr
+          ORDER BY
+            (SELECT MIN(vr2.rn) FROM valid_recommendations vr2 WHERE ARRAY[vr2.recommended_artist_id] <@ tr.artist_ids)
         )
-      SELECT
-        tr.group_id,
-        tr.torrent_id,
-        tr.seeding_weight,
-        tr.release_type,
-        tr.artists,
-        tr.group_name,
-        tr.group_year,
-        tr.has_torrent_file,
-        tr.transmission_torrent_hash,
-        tr.torrent_format,
-        (
-          SELECT json_agg(
-            json_build_object(
-              'favorited_artist_id', vr2.favorited_artist_id,
-              'favorited_artist_name', vr2.favorited_artist_name,
-              'recommended_artist_id', vr2.recommended_artist_id
-            )
-          )
-          FROM valid_recommendations vr2
-          WHERE ARRAY[vr2.recommended_artist_id] <@ tr.artist_ids
-        ) as recommendation_mappings
-      FROM top_recommendations tr
+      SELECT * FROM final_unsorted
       ORDER BY seeding_weight DESC
       LIMIT ?::int
     |]
@@ -1049,7 +1066,14 @@ getBestTorrents opts = do
         JOIN LATERAL
           -- filter everything that’s not a favourite if requested
           (SELECT (
-            artist_ids && ARRAY(SELECT artist_id FROM redacted.artist_favourites)
+            artist_ids && ARRAY(
+              SELECT DISTINCT unnest(artist_ids)
+              FROM redacted.torrents_json
+              WHERE transmission_torrent_hash IS NOT NULL
+              UNION
+              SELECT artist_id
+              FROM redacted.artist_favourites
+            )
             OR artist_ids && ARRAY(SELECT artist_id FROM artist_has_been_snatched)
           ) as is_favourite) as _
           ON (NOT ?::bool OR is_favourite)
@@ -1426,6 +1450,10 @@ populateSimilarArtistsForFavorites = inSpan' "Populate Similar Artists for Favor
   favoriteArtistIds <-
     queryWith
       [sql|
+      SELECT DISTINCT unnest(artist_ids) as artist_id
+      FROM redacted.torrents_json
+      WHERE transmission_torrent_hash IS NOT NULL
+      UNION
       SELECT artist_id
       FROM redacted.artist_favourites
       ORDER BY artist_id
