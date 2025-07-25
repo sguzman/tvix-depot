@@ -64,7 +64,7 @@ pkgs.mkShell {
     pkgs.rustup
     pkgs.pkg-config
     pkgs.fuse
-    pkgs.postgresql_14
+    pkgs.postgresql_16
     pkgs.nodejs
     pkgs.ninja
     pkgs.s6

@@ -19,8 +19,11 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.BEncode (BEncode)
 import Data.Conduit ((.|))
 import Data.Error.Tree
+import Data.IntSet (IntSet)
+import Data.IntSet qualified as IntSet
 import Data.List qualified as List
 import Data.List.NonEmpty qualified as NonEmpty
+import Data.Map.Strict qualified as Map
 import Data.Maybe (catMaybes)
 import Data.Text qualified as Text
 import Data.Text.IO qualified as Text.IO
@@ -33,10 +36,14 @@ import FieldParser (FieldParser)
 import FieldParser qualified as Field
 import Http qualified
 import Json qualified
+import Json.Enc qualified as Enc
 import Label
 import MyLabel
 import MyPrelude
 import Network.HTTP.Types
+import Network.HTTP.Types qualified as Http
+import Network.Wai qualified as Wai
+import Network.Wai.Handler.Warp qualified as Warp
 import Network.Wai.Parse qualified as Wai
 import OpenTelemetry.Context.ThreadLocal qualified as Otel
 import OpenTelemetry.Trace qualified as Otel hiding (getTracer, inSpan, inSpan')
@@ -205,6 +212,7 @@ exampleSearch :: AppTransaction ()
 exampleSearch = do
   _x1 <-
     redactedSearchAndInsert
+      (lbl #maxPages 0)
       [ ("searchstr", "cherish"),
         ("artistname", "kirinji"),
         -- ("year", "1982"),
@@ -214,6 +222,7 @@ exampleSearch = do
       ]
   _x3 <-
     redactedSearchAndInsert
+      (lbl #maxPages 0)
       [ ("searchstr", "mouss et hakim"),
         ("artistname", "mouss et hakim"),
         -- ("year", "1982"),
@@ -223,6 +232,7 @@ exampleSearch = do
       ]
   _x2 <-
     redactedSearchAndInsert
+      (lbl #maxPages 0)
       [ ("searchstr", "thriller"),
         ("artistname", "michael jackson"),
         -- ("year", "1982"),
@@ -238,6 +248,7 @@ redactedRefreshArtist ::
   AppTransaction (Label "newTorrents" [Label "torrentId" Int])
 redactedRefreshArtist dat = do
   redactedPagedSearchAndInsert
+    (lbl #maxPages 0)
     ( Json.key "torrentgroup" $
         parseTourGroups
           ( t2
@@ -257,10 +268,13 @@ redactedRefreshArtist dat = do
 
 -- | Do the search, return a transaction that inserts all results from all pages of the search.
 redactedSearchAndInsert ::
+  (HasField "maxPages" opts Natural) =>
+  opts ->
   [(ByteString, ByteString)] ->
   AppTransaction (Label "newTorrents" [Label "torrentId" Int])
-redactedSearchAndInsert extraArguments =
+redactedSearchAndInsert opts extraArguments =
   redactedPagedSearchAndInsert
+    opts
     (Json.key "results" $ parseTourGroups (T2 (label @"torrentFieldName" "torrents") (label @"torrentIdName" "torrentId")))
     ( redactedSearch
         (label @"actionArgs" extraArguments)
@@ -415,7 +429,10 @@ yieldIfNonEmpty = \case
   IsNonEmpty xs -> Cond.yield xs
   IsEmpty -> pure ()
 
+-- | maxPages: 0 means no limit, 1 means only the first page … etc
 redactedPagedSearchAndInsert ::
+  (HasField "maxPages" opts Natural) =>
+  opts ->
   Json.Parse ErrorTree TourGroups ->
   -- | A redacted request that returns a paged result
   ( forall a.
@@ -424,10 +441,10 @@ redactedPagedSearchAndInsert ::
     App a
   ) ->
   AppTransaction (Label "newTorrents" [Label "torrentId" Int])
-redactedPagedSearchAndInsert innerParser pagedRequest = do
+redactedPagedSearchAndInsert opts innerParser pagedRequest = do
   -- The first search returns the amount of pages, so we use that to query all results piece by piece.
   firstPage <- go Nothing
-  let remainingPages = firstPage.pages - 1
+  let remainingPages = max 0 ((min opts.maxPages firstPage.pages) - 1)
   logInfo [fmt|Got the first page, found {remainingPages} more pages|]
   let otherPagesNum = [(2 :: Natural) .. remainingPages]
 
@@ -435,7 +452,8 @@ redactedPagedSearchAndInsert innerParser pagedRequest = do
     ( do
         Cond.yield (singleton firstPage)
         case otherPagesNum of
-          IsNonEmpty o -> runConcurrentlyBunched' (lbl #batchSize 5) (go . Just <$> o)
+          IsNonEmpty pages -> do
+            runConcurrentlyBunched' (lbl #batchSize 5) (go . Just <$> pages)
           IsEmpty -> pure ()
     )
       -- .| Cond.takeC 3
@@ -470,18 +488,22 @@ redactedPagedSearchAndInsert innerParser pagedRequest = do
             [T2 "torrentId" Int "fullJsonResult" Json.Value]
         ) ->
       AppTransaction ()
-    insertTourGroupsAndTorrents opts dat = inSpan' "Insert Tour Groups & Torrents" $ \span -> do
-      addAttribute span "search_pages.length" (opts.searchPages, naturalDecimalT)
+    insertTourGroupsAndTorrents insertOpts dat = inSpan' "Insert Tour Groups & Torrents" $ \span -> do
+      addAttribute span "search_pages.length" (insertOpts.searchPages, naturalDecimalT)
       addAttribute span "tour_group.length" (dat & lengthNatural, naturalDecimalT)
       let tourGroups = dat <&> (.tourGroup)
       let torrents = dat <&> (.torrents)
       insertTourGroups tourGroups
-        >>= ( \res ->
+        >>= ( \res -> do
                 insertTorrents $
                   zipT2 $
                     T2
                       (label @"torrentGroupIdPg" $ res <&> (.tourGroupIdPg))
                       (label @"torrents" (torrents & toList))
+                -- Extract and insert artist data from both tour groups and torrents
+                let tourGroupJsons = tourGroups <&> \tg -> T2 (label @"jsonResult" tg.fullJsonResult) (label @"sourceType" "torrent_group")
+                let torrentJsons = dat & concatMap (\d -> d.torrents <&> \t -> T2 (label @"jsonResult" t.fullJsonResult) (label @"sourceType" "torrent"))
+                insertArtists (NonEmpty.toList tourGroupJsons <> torrentJsons)
             )
     insertTourGroups ::
       NonEmpty TourGroup ->
@@ -793,6 +815,17 @@ allReleaseTypesSorted =
     releaseTypeGuestAppearance
   ]
 
+-- | The search allows us to pass which release types we are interested in,
+-- however I want to disallow certain types, but they don’t provide a mechanism to do that.
+-- So instead let’s overapproximate the ids in case new types get added in the future.
+releaseTypeIntsOverapproximated :: IntSet
+releaseTypeIntsOverapproximated = IntSet.fromList $ [1 .. 50] <> [1000 .. 1050]
+
+releaseTypesOverapproximatedWithout :: [ReleaseType] -> IntSet
+releaseTypesOverapproximatedWithout disallowed = do
+  let disallowedInts = disallowed <&> (.intKey)
+  IntSet.difference releaseTypeIntsOverapproximated (IntSet.fromList disallowedInts)
+
 releaseTypeAlbum, releaseTypeSoundtrack, releaseTypeEP, releaseTypeAnthology, releaseTypeCompilation, releaseTypeSingle, releaseTypeLiveAlbum, releaseTypeRemix, releaseTypeBootleg, releaseTypeInterview, releaseTypeMixtape, releaseTypeDemo, releaseTypeConcertRecording, releaseTypeDJMix, releaseTypeUnknown, releaseTypeProducedBy, releaseTypeComposition, releaseTypeRemixedBy, releaseTypeGuestAppearance :: ReleaseType
 releaseTypeAlbum = ReleaseType 1 "Album"
 releaseTypeSoundtrack = ReleaseType 3 "Soundtrack"
@@ -845,6 +878,106 @@ data GetBestTorrentsFilter = GetBestTorrentsFilter
   }
 
 data BestTorrentsOrdering = BySeedingWeight | ByLastReleases
+
+-- | Get best recommendation: one highest-weighted album per similar artist
+getBestRecommendations ::
+  ( MonadPostgres m,
+    HasField "disallowedReleaseTypes" opts [ReleaseType],
+    HasField "limitResults" opts (Maybe Natural)
+  ) =>
+  opts ->
+  Transaction m [TorrentData ()]
+getBestRecommendations opts = do
+  queryWith
+    [sql|
+      WITH top_recommendations AS (
+        SELECT DISTINCT ON (sa.similar_artist_id)
+          tg.group_id,
+          t.torrent_id,
+          t.seeding_weight,
+          tg.full_json_result->>'releaseType' AS release_type,
+          COALESCE(
+            t.full_json_result->'artists',
+            tg.full_json_result->'artists',
+            '[]'::jsonb
+          ) as artists,
+          t.artist_ids || tg.artist_ids as artist_ids,
+          tg.full_json_result->>'groupName' AS group_name,
+          tg.full_json_result->>'groupYear' AS group_year,
+          t.torrent_file IS NOT NULL AS has_torrent_file,
+          t.transmission_torrent_hash,
+          t.full_json_result->>'encoding' AS torrent_format
+        FROM redacted.similar_artists sa
+        JOIN redacted.artists a ON a.artist_id = sa.similar_artist_id
+        JOIN redacted.torrents t ON sa.similar_artist_id = ANY(t.artist_ids)
+        JOIN redacted.torrent_groups tg ON tg.id = t.torrent_group
+        WHERE
+          sa.artist_id IN (SELECT artist_id FROM redacted.artist_favourites)
+          AND sa.similar_artist_id NOT IN (SELECT artist_id FROM redacted.artist_favourites)
+          AND tg.full_json_result->>'releaseType' <> ALL (?::text[])
+        ORDER BY
+          sa.similar_artist_id,
+          t.seeding_weight DESC
+      )
+      SELECT
+        group_id,
+        torrent_id,
+        seeding_weight,
+        release_type,
+        artists,
+        group_name,
+        group_year,
+        has_torrent_file,
+        transmission_torrent_hash,
+        torrent_format
+      FROM top_recommendations
+      ORDER BY seeding_weight DESC
+      LIMIT ?::int
+    |]
+    ( (opts.disallowedReleaseTypes & concatMap (\rt -> [rt.stringKey, rt.intKey & buildText intDecimalT]) & PGArray :: PGArray Text),
+      opts.limitResults <&> naturalToInteger :: Maybe Integer
+    )
+    ( do
+        groupId <- Dec.fromField @Int
+        torrentId <- Dec.fromField @Int
+        seedingWeight <- Dec.fromField @Int
+        releaseType <- releaseTypeFromTextOrIntKey <$> Dec.text
+        artists <- Dec.fromField @Json.Value
+        groupName <- Dec.text
+        groupYear <- Dec.textParse Field.decimalNatural
+        hasTorrentFile <- Dec.fromField @Bool
+        transmissionTorrentHash <- Dec.fromField @(Maybe Text)
+        torrentFormat <- Dec.text
+
+        pure
+          TorrentData
+            { groupId = groupId,
+              torrentId = torrentId,
+              seedingWeight = seedingWeight,
+              releaseType = releaseType,
+              artists = case Json.parseValue
+                ( Json.eachInArray $ do
+                    artistId <- Json.key "id" (Json.asIntegral @_ @Int)
+                    artistName <- Json.key "name" Json.asText
+                    pure $
+                      T2
+                        (label @"artistId" artistId)
+                        (label @"artistName" artistName)
+                )
+                artists of
+                Left _ -> []
+                Right res -> res,
+              torrentGroupJson =
+                TorrentGroupJson
+                  { groupName = groupName,
+                    groupYear = groupYear
+                  },
+              torrentStatus = case transmissionTorrentHash of
+                Nothing -> if hasTorrentFile then NotInTransmissionYet else NoTorrentFileYet
+                Just hash -> InTransmission (T2 (label @"torrentHash" hash) (label @"transmissionInfo" ())),
+              torrentFormat = torrentFormat
+            }
+    )
 
 -- | Find the best torrent for each torrent group (based on the seeding_weight)
 getBestTorrents ::
@@ -989,7 +1122,7 @@ getArtistNameById :: (MonadPostgres m, HasField "artistId" r Int) => r -> Transa
 getArtistNameById dat = do
   queryFirstRowWithMaybe
     [sql|
-        SELECT artist_name FROM redacted.artist_names
+        SELECT artist_name FROM redacted.artists
         WHERE artist_id = ?::int
         LIMIT 1
   |]
@@ -1063,6 +1196,364 @@ redactedApiRequestJson span dat parser = do
   addAttribute span "redacted.request" (toOtelJsonAttr (T2 (getLabel @"action" dat) (getLabel @"actionArgs" dat)))
   mkRedactedApiRequest dat
     >>= Http.httpJsonWithRateLimit defaults parser
+
+-- Type-safe similar artists response
+data SimilarArtist = SimilarArtist
+  { artistId :: Int,
+    artistName :: Text,
+    score :: Int
+  }
+  deriving stock (Show, Eq)
+
+similarArtistToEnc :: SimilarArtist -> Enc.Enc
+similarArtistToEnc sa =
+  Enc.object
+    [ ("id", Enc.int sa.artistId),
+      ("name", Enc.text sa.artistName),
+      ("score", Enc.int sa.score)
+    ]
+
+redactedGetSimilarArtists ::
+  ( HasField "artistId" r Int,
+    HasField "limit" r (Maybe Natural)
+  ) =>
+  r ->
+  App [SimilarArtist]
+redactedGetSimilarArtists dat =
+  inSpan' "Redacted Get Similar Artists" $ \span -> do
+    let actionArgs =
+          [("id", Just $ buildBytes intDecimalB dat.artistId)]
+            <> case dat.limit of
+              Nothing -> []
+              Just lim -> [("limit", Just $ buildBytes naturalDecimalB lim)]
+    redactedApiRequestJson
+      span
+      ( t2
+          #action
+          "similar_artists"
+          #actionArgs
+          actionArgs
+      )
+      ( do
+          status <- Json.key "status" Json.asText
+          when (status /= "success") $ do
+            Json.throwCustomError ([fmt|Status was not "success", but {status}|] :: ErrorTree)
+          Json.key "response" $
+            Json.eachInArray $ do
+              artistId <- Json.key "id" (Json.asIntegral @_ @Int)
+              artistName <- Json.key "name" Json.asText
+              score <- Json.key "score" (Json.asIntegral @_ @Int)
+              pure $ SimilarArtist {..}
+      )
+
+-- Version that returns raw JSON for exploration
+redactedGetSimilarArtistsRaw ::
+  ( HasField "artistId" r Int,
+    HasField "limit" r (Maybe Natural)
+  ) =>
+  r ->
+  App Json.Value
+redactedGetSimilarArtistsRaw dat =
+  inSpan' "Redacted Get Similar Artists Raw" $ \span -> do
+    let actionArgs =
+          [("id", Just $ buildBytes intDecimalB dat.artistId)]
+            <> case dat.limit of
+              Nothing -> []
+              Just lim -> [("limit", Just $ buildBytes naturalDecimalB lim)]
+    redactedApiRequestJson
+      span
+      ( t2
+          #action
+          "similar_artists"
+          #actionArgs
+          actionArgs
+      )
+      Json.asValue
+
+-- Simple test server for API exploration
+testServer :: App ()
+testServer = do
+  liftIO $ putStrLn "Starting test server on http://localhost:9094"
+  liftIO $ putStrLn "Endpoints:"
+  liftIO $ putStrLn "  curl 'http://localhost:9094/similar-raw?artist=2785&limit=5'   # Raw JSON"
+  liftIO $ putStrLn "  curl 'http://localhost:9094/similar?artist=2785&limit=5'       # Type-safe"
+  withRunInIO $ \runInIO ->
+    Warp.run 9094 $ \req respond -> do
+      let path = req & Wai.pathInfo
+      case path of
+        ["similar-raw"] -> do
+          let parseParam name parser =
+                req & Wai.queryString & lookup name >>= \mbs ->
+                  mbs >>= \bs ->
+                    Field.runFieldParser parser bs & hush
+          let artistId = parseParam "artist" (Field.utf8 >>> Field.signedDecimal >>> Field.bounded @Int "int")
+          let limit = parseParam "limit" (Field.utf8 >>> Field.decimalNatural)
+          case artistId of
+            Nothing -> respond $ Wai.responseLBS Http.badRequest400 [] "Missing or invalid artist parameter"
+            Just aid -> do
+              result <- runInIO $ redactedGetSimilarArtistsRaw (t2 #artistId aid #limit limit)
+              respond $
+                Wai.responseLBS
+                  Http.ok200
+                  [("Content-Type", "application/json")]
+                  (result & Json.encode)
+        ["similar"] -> do
+          let parseParam name parser =
+                req & Wai.queryString & lookup name >>= \mbs ->
+                  mbs >>= \bs ->
+                    Field.runFieldParser parser bs & hush
+          let artistId = parseParam "artist" (Field.utf8 >>> Field.signedDecimal >>> Field.bounded @Int "int")
+          let limit = parseParam "limit" (Field.utf8 >>> Field.decimalNatural)
+          case artistId of
+            Nothing -> respond $ Wai.responseLBS Http.badRequest400 [] "Missing or invalid artist parameter"
+            Just aid -> do
+              result <- runInIO $ redactedGetSimilarArtists (t2 #artistId aid #limit limit)
+              respond $
+                Wai.responseLBS
+                  Http.ok200
+                  [("Content-Type", "application/json")]
+                  (result & Enc.list similarArtistToEnc & Enc.encToBytesUtf8 & toLazyBytes)
+        _ -> respond $ Wai.responseLBS Http.notFound404 [] "Available endpoints: /similar, /similar-raw"
+
+-- | Insert similar artists data into the database
+insertSimilarArtists ::
+  ( HasField "artistId" dat Int,
+    MonadPostgres m
+  ) =>
+  dat ->
+  [SimilarArtist] ->
+  Transaction m ()
+insertSimilarArtists dat similarArtists = do
+  -- Delete existing similar artists for this artist to avoid duplicates
+  _ <-
+    execute
+      [sql|
+      DELETE FROM redacted.similar_artists
+      WHERE artist_id = ?::integer
+    |]
+      (Only dat.artistId)
+
+  -- Insert new similar artists
+  case similarArtists of
+    [] -> pure () -- No similar artists to insert
+    artists -> do
+      _ <-
+        execute
+          [sql|
+          INSERT INTO redacted.similar_artists
+            (artist_id, similar_artist_id, similar_artist_name, score)
+          SELECT * FROM UNNEST(
+            ?::integer[],
+            ?::integer[],
+            ?::text[],
+            ?::integer[]
+          )
+        |]
+          ( PGArray (artists <&> const dat.artistId),
+            PGArray (artists <&> (.artistId)),
+            PGArray (artists <&> (.artistName)),
+            PGArray (artists <&> (.score))
+          )
+      pure ()
+
+-- | Fetch and store similar artists for a given artist
+populateSimilarArtistsForArtist ::
+  ( HasField "artistId" dat Int
+  ) =>
+  dat ->
+  AppTransaction (Label "similarArtistsCount" Natural)
+populateSimilarArtistsForArtist dat = inSpan' "Populate Similar Artists" $ \span -> do
+  addAttribute span "artist.id" (dat.artistId, intDecimalT)
+
+  -- Fetch similar artists from the API
+  similarArtists <- lift $ redactedGetSimilarArtists (t2 #artistId dat.artistId #limit (Just 20))
+
+  addAttribute span "similar-artists.fetched" (List.length similarArtists, intDecimalT)
+
+  -- Insert into database
+  insertSimilarArtists dat similarArtists
+
+  pure $ label @"similarArtistsCount" (lengthNatural similarArtists)
+
+-- | Populate similar artists for all favorite artists
+populateSimilarArtistsForFavorites :: AppTransaction (Label "processedArtists" Natural)
+populateSimilarArtistsForFavorites = inSpan' "Populate Similar Artists for Favorites" $ \span -> do
+  -- Get all favorite artist IDs
+  favoriteArtistIds <-
+    queryWith
+      [sql|
+      SELECT artist_id
+      FROM redacted.artist_favourites
+      ORDER BY artist_id
+    |]
+      ()
+      (Dec.fromField @Int)
+
+  addAttribute span "favorite-artists.count" (List.length favoriteArtistIds, intDecimalT)
+
+  -- Process each favorite artist
+  processedCount <- for favoriteArtistIds $ \artistId -> do
+    result <- populateSimilarArtistsForArtist (label @"artistId" artistId)
+    logInfo [fmt|Populated {result.similarArtistsCount} similar artists for artist {artistId}|]
+    pure result.similarArtistsCount
+
+  let totalProcessed = processedCount & map naturalToInteger & sum & (fromInteger :: Integer -> Natural)
+  addAttribute span "similar-artists.total-populated" (totalProcessed, naturalDecimalT)
+
+  pure $ label @"processedArtists" (lengthNatural favoriteArtistIds)
+
+-- | Fetch releases for all similar artists to populate the torrent database
+populateReleasesForSimilarArtists :: AppTransaction (Label "processedArtists" Natural)
+populateReleasesForSimilarArtists = inSpan' "Populate Releases for Similar Artists" $ \span -> do
+  -- Get all similar artist IDs that we don't have releases for yet
+  similarArtistIds <-
+    queryWith
+      [sql|
+      SELECT DISTINCT sa.similar_artist_id, sa.similar_artist_name
+      FROM redacted.similar_artists sa
+      WHERE sa.similar_artist_id NOT IN (
+        -- Only fetch artists we don't already have data for
+        SELECT DISTINCT unnest(artist_ids)
+        FROM redacted.torrent_groups
+        WHERE artist_ids IS NOT NULL
+      )
+      ORDER BY sa.similar_artist_id
+      LIMIT 20  -- Process in batches to avoid overwhelming the API
+    |]
+      ()
+      ( do
+          artistId <- Dec.fromField @Int
+          artistName <- Dec.fromField @Text
+          pure (artistId, artistName)
+      )
+
+  addAttribute span "similar-artists-to-fetch.count" (List.length similarArtistIds, intDecimalT)
+
+  -- Search for releases by each similar artist
+  totalNewTorrents <- for similarArtistIds $ \(artistId, artistName) -> do
+    inSpan' [fmt|Search Similar Artist: {artistName}|] $ \artistSpan -> do
+      addAttribute artistSpan "artist.id" (artistId, intDecimalT)
+      addAttribute artistSpan "artist.name" artistName
+
+      logInfo [fmt|Searching for releases by similar artist: {artistName} (ID: {artistId})|]
+
+      let allowedReleaseTypes =
+            releaseTypesOverapproximatedWithout
+              [ releaseTypeCompilation
+              ]
+      let releaseTypeParam =
+            allowedReleaseTypes
+              & IntSet.toList
+              & map (buildText intDecimalT)
+              & Text.intercalate ","
+              & textToBytesUtf8
+      result <-
+        redactedSearchAndInsert
+          -- only fetch the first page that should be enough for suggesting a release
+          (lbl #maxPages 1)
+          [ ("artistname", textToBytesUtf8 artistName),
+            -- Exclude compilations, DJ mixes, mixtapes, and remixes at API level for performance
+            ("releasetype", releaseTypeParam)
+          ]
+
+      let newTorrentsCount = List.length result.newTorrents
+      addAttribute artistSpan "torrents.found" (newTorrentsCount, intDecimalT)
+
+      logInfo [fmt|Found {newTorrentsCount} new torrents for artist {artistName}|]
+
+      pure (fromIntegral newTorrentsCount)
+
+  let totalTorrents = totalNewTorrents & map naturalToInteger & sum & (fromInteger :: Integer -> Natural)
+  addAttribute span "similar-artists.total-new-torrents" (totalTorrents, naturalDecimalT)
+
+  pure $ label @"processedArtists" (lengthNatural similarArtistIds)
+
+-- | Extract and insert artist data from JSON into the artists table
+insertArtists ::
+  [T2 "jsonResult" Json.Value "sourceType" Text] ->
+  AppTransaction ()
+insertArtists jsonInputs = inSpan' "Insert Artists" $ \span -> do
+  let allArtists =
+        jsonInputs
+          & concatMap
+            ( \input ->
+                case Json.parseValue
+                  ( Json.key "artists" $ Json.eachInArray $ do
+                      artistId <- Json.key "id" (Json.asIntegral @_ @Int)
+                      artistName <- Json.key "name" Json.asText
+                      pure (artistId, artistName)
+                  )
+                  input.jsonResult of
+                  Left _ -> []
+                  Right artists -> artists
+            )
+
+  case allArtists of
+    [] -> do
+      addAttribute span "artists.count" (0 :: Int, intDecimalT)
+      pure ()
+    artists -> do
+      -- Deduplicate artists by ID, keeping the first name for each ID
+      let deduplicatedArtists =
+            artists
+              & Map.fromList -- Map.fromList keeps first occurrence for duplicate keys
+              & Map.toList
+
+      addAttribute span "artists.count" (List.length deduplicatedArtists, intDecimalT)
+
+      -- Insert deduplicated artists
+      execute
+        [sql|
+          INSERT INTO redacted.artists (artist_id, artist_name)
+          SELECT * FROM UNNEST(?::integer[], ?::text[])
+          ON CONFLICT (artist_id) DO UPDATE SET
+            artist_name = EXCLUDED.artist_name,
+            updated_at = NOW()
+        |]
+        ( PGArray (deduplicatedArtists <&> fst),
+          PGArray (deduplicatedArtists <&> snd)
+        )
+
+      logInfo [fmt|Inserted/updated {List.length deduplicatedArtists} unique artists|]
+
+-- | One-time migration to populate artists table from existing torrent/torrent_group data
+populateExistingArtists :: AppTransaction (Label "artistsPopulated" Natural)
+populateExistingArtists = inSpan' "Populate Existing Artists" $ \span -> do
+  logInfo "Starting migration to populate artists table from existing data..."
+
+  -- Direct insert with proper deduplication by artist_id
+  artistCount <-
+    execute
+      [sql|
+      INSERT INTO redacted.artists (artist_id, artist_name)
+      SELECT
+        artist_id,
+        MIN(artist_name) as artist_name  -- Pick one name per artist_id
+      FROM (
+        SELECT DISTINCT
+          (artist_data->>'id')::integer as artist_id,
+          artist_data->>'name' as artist_name
+        FROM (
+          SELECT jsonb_array_elements(full_json_result->'artists') as artist_data
+          FROM redacted.torrent_groups
+          WHERE full_json_result ?? 'artists'
+          UNION ALL
+          SELECT jsonb_array_elements(full_json_result->'artists') as artist_data
+          FROM redacted.torrents_json
+          WHERE full_json_result ?? 'artists'
+        ) expanded
+        WHERE artist_data ?? 'id' AND artist_data ?? 'name'
+      ) all_artists
+      GROUP BY artist_id
+      ON CONFLICT (artist_id) DO UPDATE SET
+        artist_name = EXCLUDED.artist_name,
+        updated_at = NOW()
+    |]
+      ()
+
+  addAttribute span "artists.populated" (artistCount.numberOfRowsAffected, naturalDecimalT)
+  logInfo [fmt|Successfully populated {artistCount.numberOfRowsAffected} artists in the artists table|]
+  pure $ label @"artistsPopulated" artistCount.numberOfRowsAffected
 
 test :: App ()
 test =

@@ -150,7 +150,7 @@ htmlUi = do
                            ( pure $ htmlPageChrome ourHtmlIntegrities [fmt|whatcd-resolver – Search – {dat.queryArgs.searchstr & bytesToTextUtf8Lenient}|],
                              do
                                runTransaction $ do
-                                 res <- redactedSearchAndInsert [("searchstr", dat.queryArgs.searchstr)]
+                                 res <- redactedSearchAndInsert (lbl #maxPages 0) [("searchstr", dat.queryArgs.searchstr)]
                                  (table, settings) <-
                                    concurrentlyTraced
                                      ( do
@@ -430,27 +430,44 @@ htmlUi = do
       --       "https://musicbrainz.org/work/92000fd4-d304-406d-aeb4-6bdbeed318ec"
       --     )
       --     <&> renderJsonld
-      (bestTorrentsTable, settings) <-
+      ((bestTorrentsTable, recommendedTable), settings) <-
         concurrentlyTraced
           ( do
-              d <-
-                getBestTorrentsData
-                  ( BestTorrentsData
-                      { limitResults = Just 100,
-                        ordering = ByLastReleases,
-                        onlyFavourites = True,
-                        disallowedReleaseTypes =
-                          [ releaseTypeBootleg,
-                            releaseTypeGuestAppearance,
-                            releaseTypeRemix
-                          ],
-                        ..
-                      }
+              -- Fetch both latest releases and recommended releases in parallel
+              (latestReleases, recommendedReleases) <-
+                concurrentlyTraced
+                  ( getBestTorrentsData
+                      ( BestTorrentsData
+                          { limitResults = Just 100,
+                            ordering = ByLastReleases,
+                            onlyFavourites = True,
+                            disallowedReleaseTypes =
+                              [ releaseTypeBootleg,
+                                releaseTypeGuestAppearance,
+                                releaseTypeRemix
+                              ],
+                            ..
+                          }
+                      )
+                      Nothing
                   )
-                  Nothing
-              pure $ case d & nonEmpty of
-                Nothing -> [hsx|<h1>Latest Releases</h1><p>No torrents found</p>|]
-                Just d' -> mkBestTorrentsTableSection (lbl #sectionName "Last Releases") d'
+                  ( getRecommendedTorrentsData
+                      ( RecommendedTorrentsData
+                          { limitResults = Just 50,
+                            disallowedReleaseTypes =
+                              [ releaseTypeBootleg,
+                                releaseTypeGuestAppearance
+                              ]
+                          }
+                      )
+                  )
+              let latestTable = case latestReleases & nonEmpty of
+                    Nothing -> [hsx|<h1>Latest Releases</h1><p>No torrents found</p>|]
+                    Just d' -> mkBestTorrentsTableSection (lbl #sectionName "Latest Releases") d'
+              let recommendedTableHtml = case recommendedReleases & nonEmpty of
+                    Nothing -> [hsx|<h1>Recommended</h1><p>No recommended releases found</p>|]
+                    Just d' -> mkRecommendedTorrentsTableSection (lbl #sectionName "Recommended") d'
+              pure (latestTable, recommendedTableHtml)
           )
           (getSettings)
       -- transmissionTorrentsTable <- lift @Transaction getTransmissionTorrentsTable
@@ -459,7 +476,11 @@ htmlUi = do
           ( MainHtml
               { returnUrl = "/",
                 counterHtml,
-                mainContent = bestTorrentsTable,
+                mainContent =
+                  [hsx|
+                  {bestTorrentsTable}
+                  {recommendedTable}
+                |],
                 uniqueRunId,
                 settings,
                 searchFieldContent = ""
@@ -931,6 +952,18 @@ data ArtistFilter = ArtistFilter
 doIfJust :: (Applicative f) => (a -> f ()) -> Maybe a -> f ()
 doIfJust = traverse_
 
+data RecommendedTorrentsData = RecommendedTorrentsData
+  { limitResults :: Maybe Natural,
+    disallowedReleaseTypes :: [ReleaseType]
+  }
+
+recommendedTorrentsDataDefault :: RecommendedTorrentsData
+recommendedTorrentsDataDefault =
+  RecommendedTorrentsData
+    { limitResults = Nothing,
+      disallowedReleaseTypes = []
+    }
+
 data BestTorrentsData = BestTorrentsData
   { limitResults :: Maybe Natural,
     ordering :: BestTorrentsOrdering,
@@ -946,6 +979,127 @@ bestTorrentsDataDefault =
       disallowedReleaseTypes = [],
       onlyFavourites = False
     }
+
+-- | Get recommended torrents from similar artists (not already in favorites)
+getRecommendedTorrentsData ::
+  RecommendedTorrentsData ->
+  AppTransaction [T2 "torrentData" (TorrentData (Label "percentDone" Percentage)) "recommendedBy" [T2 "artistId" Int "artistName" Text]]
+getRecommendedTorrentsData opts = inSpan' "get recommended torrents data" $ \span -> do
+  -- Get similar artist IDs and names from database (already fetched and stored)
+  similarArtistInfo <- inSpan "get similar artist info" $ do
+    queryWith
+      [sql|
+      SELECT sa.similar_artist_id, similar_a.artist_name as similar_artist_name, sa.artist_id, fav_a.artist_name as favorited_artist_name
+      FROM redacted.similar_artists sa
+      JOIN redacted.artists similar_a ON similar_a.artist_id = sa.similar_artist_id
+      JOIN redacted.artists fav_a ON fav_a.artist_id = sa.artist_id
+      WHERE sa.artist_id IN (SELECT artist_id FROM redacted.artist_favourites)
+        AND sa.similar_artist_id NOT IN (SELECT artist_id FROM redacted.artist_favourites)
+      ORDER BY sa.similar_artist_id
+      LIMIT 20
+    |]
+      ()
+      ( do
+          similarArtistId <- Dec.fromField @Int
+          similarArtistName <- Dec.fromField @Text
+          favoritedArtistId <- Dec.fromField @Int
+          favoritedArtistName <- Dec.fromField @Text
+          pure (similarArtistId, similarArtistName, favoritedArtistId, favoritedArtistName)
+      )
+
+  case similarArtistInfo of
+    [] -> do
+      addAttribute span "similar-artists.count" (0 :: Int, intDecimalT)
+      pure []
+    artistInfo -> do
+      let artistIds = artistInfo <&> (\(similarArtistId, _, _, _) -> similarArtistId)
+      -- Map from similar artist ID to list of favorited artists that find it similar
+      let similarToFavoritedMap =
+            artistInfo
+              & List.foldl'
+                ( \acc (similarArtistId, _, favoritedArtistId, favoritedArtistName) ->
+                    Map.insertWith (<>) similarArtistId [(favoritedArtistId, favoritedArtistName)] acc
+                )
+                Map.empty
+      addAttribute span "similar-artists.count" (List.length artistIds, intDecimalT)
+
+      -- Get all torrents, then filter to similar artists
+      let disallowedReleaseTypes = opts.disallowedReleaseTypes
+      let limitResults = opts.limitResults
+      -- Get recommendations: one highest-weighted album per similar artist
+      filteredBest :: [TorrentData ()] <-
+        getBestRecommendations
+          ( t2
+              #disallowedReleaseTypes
+              disallowedReleaseTypes
+              #limitResults
+              limitResults
+          )
+
+      -- Apply transmission status updates like in getBestTorrentsData
+      (statusInfo, transmissionStatus) <-
+        getAndUpdateTransmissionTorrentsStatus
+          ( filteredBest
+              & mapMaybe
+                ( \td -> case td.torrentStatus of
+                    InTransmission h -> Just (getLabel @"torrentHash" h, td)
+                    _ -> Nothing
+                )
+              & Map.fromList
+          )
+
+      bestBest <-
+        if statusInfo.knownTorrentsStale
+          then inSpan' "Fetch recommended torrents again" $ \span' -> do
+            addEventSimple span' "The transmission torrent list was out of date, refetching torrent list."
+            getBestRecommendations
+              ( t2
+                  #disallowedReleaseTypes
+                  disallowedReleaseTypes
+                  #limitResults
+                  limitResults
+              )
+          else pure filteredBest
+
+      pure $
+        bestBest
+          --  we have to update the status of every torrent that's not in tranmission anymore
+          <&> ( \td -> case td.torrentStatus of
+                  InTransmission info ->
+                    case transmissionStatus & Map.lookup (getLabel @"torrentHash" info) of
+                      Nothing -> td {torrentStatus = NotInTransmissionYet}
+                      Just transmissionInfo -> td {torrentStatus = InTransmission (T2 (getLabel @"torrentHash" info) (label @"transmissionInfo" transmissionInfo))}
+                  NotInTransmissionYet -> td {torrentStatus = NotInTransmissionYet}
+                  NoTorrentFileYet -> td {torrentStatus = NoTorrentFileYet}
+              )
+          -- Map each torrent to include which favorited artists recommended it
+          & mapMaybe
+            ( \td ->
+                -- Find all artists in this torrent that are similar to favorited artists
+                let matchingArtists =
+                      td.artists
+                        & mapMaybe
+                          ( \artist ->
+                              let artistId = getField @"artistId" artist
+                               in case Map.lookup artistId similarToFavoritedMap of
+                                    Nothing -> Nothing
+                                    Just favoritedArtists -> Just favoritedArtists
+                          )
+                        & concat
+                        & List.nubBy (\(id1, _) (id2, _) -> id1 == id2) -- Remove duplicate favorited artists
+                 in case matchingArtists of
+                      [] -> Nothing -- This shouldn't happen due to earlier filtering
+                      reasons ->
+                        Just $
+                          T2
+                            (label @"torrentData" td)
+                            ( label @"recommendedBy" $
+                                reasons <&> \(favArtistId, favArtistName) ->
+                                  T2
+                                    (label @"artistId" favArtistId)
+                                    (label @"artistName" favArtistName)
+                            )
+            )
 
 getBestTorrentsData ::
   BestTorrentsData ->
@@ -1097,6 +1251,98 @@ mkBestTorrentsTableSection opts torrents = do
           </thead>
           <tbody>
             {bestRows torrents}
+          </tbody>
+        </table>
+      |]
+
+mkRecommendedTorrentsTableSection ::
+  (HasField "sectionName" opts Text) =>
+  opts ->
+  NonEmpty (T2 "torrentData" (TorrentData (Label "percentDone" Percentage)) "recommendedBy" [T2 "artistId" Int "artistName" Text]) ->
+  Html
+mkRecommendedTorrentsTableSection opts recommendedTorrents = do
+  let localTorrent b = case b.torrentStatus of
+        NoTorrentFileYet ->
+          [hsx|
+        <form method="post">
+          <input type="hidden" name="torrent-id" value={b.torrentId & show} />
+          <button
+            formaction="snips/redacted/getTorrentFile"
+            hx-post="snips/redacted/getTorrentFile"
+            hx-swap="outerHTML"
+            hx-vals={Enc.encToBytesUtf8 $ Enc.object [("torrent-id", Enc.int b.torrentId)]}>Upload Torrent</button>
+        </form>
+        |]
+        InTransmission info -> [hsx|{info.transmissionInfo.percentDone.unPercentage}% done|]
+        NotInTransmissionYet -> [hsx|<button hx-post="snips/redacted/startTorrentFile" hx-swap="outerHTML" hx-vals={Enc.encToBytesUtf8 $ Enc.object [("torrent-id", Enc.int b.torrentId)]}>Start Torrent</button>|]
+  let recommendedRows :: NonEmpty (T2 "torrentData" (TorrentData (Label "percentDone" Percentage)) "recommendedBy" [T2 "artistId" Int "artistName" Text]) -> Html
+      recommendedRows rowData =
+        rowData
+          & foldMap
+            ( \rec -> do
+                let b = rec.torrentData
+                let reasons = rec.recommendedBy
+                let torrentPosition :: Text = [fmt|torrent-{b.torrentId}|]
+                let artists =
+                      b.artists
+                        <&> ( \a ->
+                                T2
+                                  (label @"url" $ mkArtistLink a)
+                                  (label @"content" $ Html.toHtml @Text a.artistName)
+                            )
+                        & mkLinkList
+                let releaseTypeTooltip rt = [fmt|{rt.stringKey} (Release type ID: {rt.intKey})|] :: Text
+                let reasonLinks =
+                      reasons
+                        <&> ( \reason ->
+                                T2
+                                  (label @"url" $ mkArtistLink (T2 (label @"artistId" reason.artistId) (label @"artistName" reason.artistName)))
+                                  (label @"content" $ Html.toHtml @Text reason.artistName)
+                            )
+                        & mkLinkList
+                [hsx|
+                  <tr id={torrentPosition}>
+                  <td>{localTorrent b}</td>
+                  <td>{Html.toHtml @Int b.groupId}</td>
+                  <td>
+                    {artists}
+                  </td>
+                  <td>
+                    <a href={mkRedactedTorrentLink (Arg b.groupId)} target="_blank">
+                      {Html.toHtml @Text b.torrentGroupJson.groupName}
+                    </a>
+                  </td>
+                  <td title={releaseTypeTooltip b.releaseType}>{Html.toHtml @Text b.releaseType.stringKey}</td>
+                  <td>{Html.toHtml @Natural b.torrentGroupJson.groupYear}</td>
+                  <td>{Html.toHtml @Int b.seedingWeight}</td>
+                  <td>{Html.toHtml @Text b.torrentFormat}</td>
+                  <td>
+                    {reasonLinks}
+                  </td>
+                  <td><details hx-trigger="toggle once" hx-post="snips/redacted/torrentDataJson" hx-vals={Enc.encToBytesUtf8 $ Enc.object [("torrent-id", Enc.int b.torrentId)]}></details></td>
+                  </tr>
+                |]
+            )
+
+  [hsx|
+        <h2>{opts.sectionName}</h2>
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Local</th>
+              <th>Group ID</th>
+              <th>Artist</th>
+              <th>Name</th>
+              <th>Type</th>
+              <th>Year</th>
+              <th>Weight</th>
+              <th>Format</th>
+              <th>Reason</th>
+              <th>Torrent</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recommendedRows recommendedTorrents}
           </tbody>
         </table>
       |]
@@ -1262,25 +1508,28 @@ migrate = inSpan "Database Migration" $ do
       UNIQUE(artist_id)
     );
 
-    -- for easier query lookup, a mapping from artist ids to names
-    CREATE OR REPLACE VIEW redacted.artist_names AS
-    SELECT
-      t.artist_id, x.name as artist_name
-    FROM
-      (SELECT unnest(artist_ids) as artist_id, * FROM redacted.torrents t) as t
-      join LATERAL
-      jsonb_to_recordset(full_json_result->'artists') as x(id int, name text)
-      ON x.id = t.artist_id
-      WHERE x.id = t.artist_id
-    UNION ALL
-    SELECT
-      t.artist_id, x.name as artist_name
-    FROM
-      (SELECT unnest(artist_ids) as artist_id, * FROM redacted.torrent_groups t) as t
-      join LATERAL
-      jsonb_to_recordset(full_json_result->'artists') as x(id int, name text)
-      ON x.id = t.artist_id
-      WHERE x.id = t.artist_id;
+    -- table for storing related/similar artists from the API
+    CREATE TABLE IF NOT EXISTS redacted.similar_artists (
+      id SERIAL PRIMARY KEY,
+      artist_id INTEGER NOT NULL,
+      similar_artist_id INTEGER NOT NULL,
+      similar_artist_name TEXT NOT NULL,
+      score INTEGER NOT NULL,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+      UNIQUE(artist_id, similar_artist_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS similar_artists_artist_id_idx ON redacted.similar_artists (artist_id);
+    CREATE INDEX IF NOT EXISTS similar_artists_similar_artist_id_idx ON redacted.similar_artists (similar_artist_id);
+
+    -- fast lookup table for artist id -> name mapping
+    CREATE TABLE IF NOT EXISTS redacted.artists (
+      artist_id INTEGER PRIMARY KEY,
+      artist_name TEXT NOT NULL,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    );
+
+    -- Note: The slow artist_names view has been replaced by the fast redacted.artists table
 
   |]
     ()

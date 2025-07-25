@@ -376,24 +376,49 @@ result = input
 For rapid iteration with long-running REPL sessions:
 
 ```bash
-# Start tmux session with REPL
-tmux new-session -d -s project-repl
+# Start tmux session with better defaults (wider, taller, larger scrollback)
+tmux new-session -d -s project-repl -x 120 -y 50
+tmux set-option -t project-repl history-limit 10000
 tmux send-keys -t project-repl "cabal repl <package>" Enter
 
-# Wait and capture output
-sleep 3 && tmux capture-pane -t project-repl -p
+# NEVER use sleep! Capture large context instead
+tmux capture-pane -t project-repl -S -200 -p
 
 # Send commands to REPL
 tmux send-keys -t project-repl "COMMAND_HERE" Enter
 
-# Capture output after commands
-tmux capture-pane -t project-repl -p
+# Always capture large context for debugging
+tmux capture-pane -t project-repl -S -200 -p
+
+# For really long outputs or complete session history
+tmux capture-pane -t project-repl -S - -p
 
 # Reload after file changes
 tmux send-keys -t project-repl ":reload" Enter
 
 # Kill session when done
 tmux kill-session -t project-repl
+```
+
+#### Tmux Capture Best Practices
+
+**Always use large context capture** to see full execution flow:
+
+```bash
+# Default: Capture last 200 lines (shows context and results)
+tmux capture-pane -t session -S -200 -p
+
+# For complete session history (debugging complex issues)  
+tmux capture-pane -t session -S - -p
+
+# Only use small context for quick status checks
+tmux capture-pane -t session -S -10 -p
+
+# Save output to file for analysis
+tmux capture-pane -t session -S -200 -p > debug-output.txt
+
+# Resize existing session if output is truncated
+tmux resize-window -t session -x 120 -y 50
 ```
 
 #### Multi-line Input with tmux send-keys
@@ -413,6 +438,8 @@ input
 goes here
 ' Enter
 ```
+
+**Anti-Pattern**: NEVER use `sleep` commands - they slow down development and don't guarantee operations complete. Use large context capture instead.
 
 **Workflow**: Start session → Test functions → Edit files → `:reload` → Test again → Repeat
 
