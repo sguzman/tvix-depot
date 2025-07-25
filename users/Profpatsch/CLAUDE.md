@@ -38,12 +38,6 @@ git add /home/philip/depot/users/Profpatsch/.claude/CLAUDE-git.md
 - For bash commands, specify full paths instead of changing directories
 - Maintain awareness of working directory context without changing it
 
-### Service Management (for whatcd-resolver)
-
-- Background services via ninja: `ninja run-services`
-- Main application: `ninja run`
-- Uses s6 for service supervision
-
 ## Key Projects and Architecture
 
 ### Core Libraries
@@ -109,53 +103,13 @@ git add /home/philip/depot/users/Profpatsch/.claude/CLAUDE-git.md
   - Development-to-deployment pipeline: code changes go live via NixOS rebuilds
   - See `/home/philip/vuizvui/machines/profpatsch/.claude/CLAUDE-PROJECT-nixos-machines.md` for detailed architecture and TVL integration patterns
 
-## Specialist Agent System
+### Special workflows
 
-**IMPORTANT**: For specialized tasks, delegate to expert agents in the `.claude/` directory:
-
-### Agent Dispatch Rules
-
-**Git Operations** → **ALWAYS delegate to `.claude/CLAUDE-git.md`**
+**Git Operations** → **ALWAYS read `.claude/CLAUDE-git.md` before any git interaction**
 - Creating any git commit
 - Analyzing git history
 - Commit message formatting
 - Git workflow questions
-
-### Agent Invocation Pattern
-```
-Use the Task tool to spawn specialist agent:
-"[Task description]. Follow the specialized guidance in .claude/CLAUDE-[agent].md."
-```
-
-**Example**:
-```
-Task: "Create a git commit for the new feature. Follow the depot commit conventions and scope format in .claude/CLAUDE-git.md."
-```
-
-### Git Workflow (Always Delegate)
-
-**CRITICAL**: All git operations must be delegated to `.claude/CLAUDE-git.md`
-
-The git agent ensures:
-- **72-character limit** enforcement for subject line
-- **Depot-wide conventions** from `../../docs/CONTRIBUTING.md`
-- **Proper scope format**: `users/Profpatsch/<project>`
-- **WHAT and WHY** explanation in commit body
-- Consistent git history practices
-
-### Quick Reference
-```
-feat(users/Profpatsch/<project>): description under 72 characters
-
-Explanation of WHAT the change does and WHY it was made, focusing
-on reasoning and problem context rather than listing changes.
-
-🤖 Generated with [Claude Code](https://claude.ai/code)
-
-Co-Authored-By: Claude <noreply@anthropic.com>
-```
-
-**Always delegate git operations to the specialist agent!**
 
 ## Code Style and Standards
 
@@ -534,13 +488,6 @@ cabal build <package>         # Build specific package
 cabal test <package>          # Run tests for package
 ```
 
-#### Web Services (whatcd-resolver)
-
-```bash
-ninja run-services           # Start background services
-ninja run                    # Start main application
-```
-
 #### TypeScript Projects (lyric, declib)
 
 ```bash
@@ -549,12 +496,6 @@ npm test                     # Run tests (if available)
 ```
 
 ## Important Environment Setup
-
-### whatcd-resolver Requirements
-
-- Transmission daemon must be running (can be forwarded from the server with ssh port forwarding)
-- API keys required (configured via environment)
-- Download directory: `/home/philip/tmp/a/seeding`
 
 ### Tool Dependencies
 

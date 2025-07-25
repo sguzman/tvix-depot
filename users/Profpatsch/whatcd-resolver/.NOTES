@@ -1,0 +1,23 @@
+# whatcd-resolver Notes
+
+## Database Schema Cleanup
+
+### TODO: Rename torrents_json to torrents
+- Currently using `redacted.torrents_json` table
+- Should rename to `redacted.torrents` for cleaner naming
+- Remove the old `redacted.torrents` view if it exists
+- Update all queries to use the renamed table
+
+This will simplify the schema and make the naming more intuitive.
+
+## Query Optimizations
+
+### Completed: SQL Query Performance Improvements
+- Eliminated WHERE clause duplication using CTEs
+- Fixed nested loop performance issues
+- Achieved ~16x speedup (290ms → 18ms) by using `@>` operator instead of `ANY()`
+- GIN index on artist_ids now working properly
+
+### Current Issue
+- Query optimization introduced complexity that may be causing failures
+- Need to verify optimized query works correctly in application context

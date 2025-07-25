@@ -886,51 +886,75 @@ getBestRecommendations ::
     HasField "limitResults" opts (Maybe Natural)
   ) =>
   opts ->
-  Transaction m [TorrentData ()]
+  Transaction m [T2 "torrentData" (TorrentData ()) "recommendedBy" [T3 "favoritedArtistId" Int "favoritedArtistName" Text "recommendedArtistId" Int]]
 getBestRecommendations opts = do
   queryWith
     [sql|
-      WITH top_recommendations AS (
-        SELECT DISTINCT ON (sa.similar_artist_id)
-          tg.group_id,
-          t.torrent_id,
-          t.seeding_weight,
-          tg.full_json_result->>'releaseType' AS release_type,
-          COALESCE(
-            t.full_json_result->'artists',
-            tg.full_json_result->'artists',
-            '[]'::jsonb
-          ) as artists,
-          t.artist_ids || tg.artist_ids as artist_ids,
-          tg.full_json_result->>'groupName' AS group_name,
-          tg.full_json_result->>'groupYear' AS group_year,
-          t.torrent_file IS NOT NULL AS has_torrent_file,
-          t.transmission_torrent_hash,
-          t.full_json_result->>'encoding' AS torrent_format
-        FROM redacted.similar_artists sa
-        JOIN redacted.artists a ON a.artist_id = sa.similar_artist_id
-        JOIN redacted.torrents t ON sa.similar_artist_id = ANY(t.artist_ids)
-        JOIN redacted.torrent_groups tg ON tg.id = t.torrent_group
-        WHERE
-          sa.artist_id IN (SELECT artist_id FROM redacted.artist_favourites)
-          AND sa.similar_artist_id NOT IN (SELECT artist_id FROM redacted.artist_favourites)
-          AND tg.full_json_result->>'releaseType' <> ALL (?::text[])
-        ORDER BY
-          sa.similar_artist_id,
-          t.seeding_weight DESC
-      )
+      WITH
+        favorited_artists AS (
+          SELECT artist_id FROM redacted.artist_favourites
+        ),
+        valid_recommendations AS (
+          SELECT
+            sa.artist_id as favorited_artist_id,
+            sa.similar_artist_id as recommended_artist_id,
+            a.artist_name as favorited_artist_name
+          FROM redacted.similar_artists sa
+          JOIN redacted.artists a ON a.artist_id = sa.artist_id
+          WHERE
+            sa.artist_id IN (SELECT artist_id FROM favorited_artists)
+            AND sa.similar_artist_id NOT IN (SELECT artist_id FROM favorited_artists)
+        ),
+        top_recommendations AS (
+          SELECT DISTINCT ON (rec_id)
+            tg.group_id,
+            t.torrent_id,
+            t.seeding_weight,
+            tg.full_json_result->>'releaseType' AS release_type,
+            COALESCE(
+              t.full_json_result->'artists',
+              tg.full_json_result->'artists',
+              '[]'::jsonb
+            ) as artists,
+            t.artist_ids || tg.artist_ids as artist_ids,
+            tg.full_json_result->>'groupName' AS group_name,
+            tg.full_json_result->>'groupYear' AS group_year,
+            t.torrent_file IS NOT NULL AS has_torrent_file,
+            t.transmission_torrent_hash,
+            t.full_json_result->>'encoding' AS torrent_format
+          FROM (SELECT recommended_artist_id FROM valid_recommendations) vr
+          CROSS JOIN LATERAL unnest(ARRAY[vr.recommended_artist_id]) AS rec_id
+          JOIN redacted.torrents_json t ON t.artist_ids @> ARRAY[rec_id]
+          JOIN redacted.torrent_groups tg ON tg.id = t.torrent_group
+          WHERE
+            tg.full_json_result->>'releaseType' <> ALL (?::text[])
+          ORDER BY
+            rec_id,
+            t.seeding_weight DESC
+        )
       SELECT
-        group_id,
-        torrent_id,
-        seeding_weight,
-        release_type,
-        artists,
-        group_name,
-        group_year,
-        has_torrent_file,
-        transmission_torrent_hash,
-        torrent_format
-      FROM top_recommendations
+        tr.group_id,
+        tr.torrent_id,
+        tr.seeding_weight,
+        tr.release_type,
+        tr.artists,
+        tr.group_name,
+        tr.group_year,
+        tr.has_torrent_file,
+        tr.transmission_torrent_hash,
+        tr.torrent_format,
+        (
+          SELECT json_agg(
+            json_build_object(
+              'favorited_artist_id', vr2.favorited_artist_id,
+              'favorited_artist_name', vr2.favorited_artist_name,
+              'recommended_artist_id', vr2.recommended_artist_id
+            )
+          )
+          FROM valid_recommendations vr2
+          WHERE ARRAY[vr2.recommended_artist_id] <@ tr.artist_ids
+        ) as recommendation_mappings
+      FROM top_recommendations tr
       ORDER BY seeding_weight DESC
       LIMIT ?::int
     |]
@@ -948,35 +972,55 @@ getBestRecommendations opts = do
         hasTorrentFile <- Dec.fromField @Bool
         transmissionTorrentHash <- Dec.fromField @(Maybe Text)
         torrentFormat <- Dec.text
+        recommendationMappings <- Dec.fromField @Json.Value
 
-        pure
-          TorrentData
-            { groupId = groupId,
-              torrentId = torrentId,
-              seedingWeight = seedingWeight,
-              releaseType = releaseType,
-              artists = case Json.parseValue
-                ( Json.eachInArray $ do
-                    artistId <- Json.key "id" (Json.asIntegral @_ @Int)
-                    artistName <- Json.key "name" Json.asText
-                    pure $
-                      T2
-                        (label @"artistId" artistId)
-                        (label @"artistName" artistName)
-                )
-                artists of
-                Left _ -> []
-                Right res -> res,
-              torrentGroupJson =
-                TorrentGroupJson
-                  { groupName = groupName,
-                    groupYear = groupYear
-                  },
-              torrentStatus = case transmissionTorrentHash of
-                Nothing -> if hasTorrentFile then NotInTransmissionYet else NoTorrentFileYet
-                Just hash -> InTransmission (T2 (label @"torrentHash" hash) (label @"transmissionInfo" ())),
-              torrentFormat = torrentFormat
-            }
+        let torrentData =
+              TorrentData
+                { groupId = groupId,
+                  torrentId = torrentId,
+                  seedingWeight = seedingWeight,
+                  releaseType = releaseType,
+                  artists = case Json.parseValue
+                    ( Json.eachInArray $ do
+                        artistId <- Json.key "id" (Json.asIntegral @_ @Int)
+                        artistName <- Json.key "name" Json.asText
+                        pure $
+                          T2
+                            (label @"artistId" artistId)
+                            (label @"artistName" artistName)
+                    )
+                    artists of
+                    Left _ -> []
+                    Right res -> res,
+                  torrentGroupJson =
+                    TorrentGroupJson
+                      { groupName = groupName,
+                        groupYear = groupYear
+                      },
+                  torrentStatus = case transmissionTorrentHash of
+                    Nothing -> if hasTorrentFile then NotInTransmissionYet else NoTorrentFileYet
+                    Just hash -> InTransmission (T2 (label @"torrentHash" hash) (label @"transmissionInfo" ())),
+                  torrentFormat = torrentFormat
+                }
+            recommendedBy = case Json.parseValue
+              ( Json.eachInArray $ do
+                  favoritedArtistId <- Json.key "favorited_artist_id" (Json.asIntegral @_ @Int)
+                  favoritedArtistName <- Json.key "favorited_artist_name" Json.asText
+                  recommendedArtistId <- Json.key "recommended_artist_id" (Json.asIntegral @_ @Int)
+                  pure $
+                    T3
+                      (label @"favoritedArtistId" favoritedArtistId)
+                      (label @"favoritedArtistName" favoritedArtistName)
+                      (label @"recommendedArtistId" recommendedArtistId)
+              )
+              recommendationMappings of
+              Left _ -> []
+              Right res -> res
+
+        pure $
+          T2
+            (label @"torrentData" torrentData)
+            (label @"recommendedBy" recommendedBy)
     )
 
 -- | Find the best torrent for each torrent group (based on the seeding_weight)

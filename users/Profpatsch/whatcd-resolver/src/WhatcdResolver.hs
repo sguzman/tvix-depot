@@ -24,6 +24,7 @@ import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Pool qualified as Pool
+import Data.Set qualified as Set
 import Data.Text qualified as Text
 import Data.Time (UTCTime, getCurrentTime)
 import Database.PostgreSQL.Simple qualified as Postgres
@@ -294,6 +295,31 @@ htmlUi = do
                            )
                      ),
                      ("counter", counterHandler),
+                     ( "populate-recommendations",
+                       HtmlOrReferer $ \span -> do
+                         runTransaction $ do
+                           addEventSimple span "Starting recommendation population"
+
+                           -- First populate similar artists for favorites
+                           favoritesResult <- populateSimilarArtistsForFavorites
+                           addAttribute span "favorites-processed" (favoritesResult.processedArtists, naturalDecimalT)
+
+                           -- Then populate releases for those similar artists
+                           releasesResult <- populateReleasesForSimilarArtists
+                           addAttribute span "releases-processed" (releasesResult.processedArtists, naturalDecimalT)
+
+                           addEventSimple span "Recommendation population completed"
+
+                           pure $
+                             [hsx|
+                               <div>
+                                 <h2>Recommendation Population Complete!</h2>
+                                 <p>Processed {favoritesResult.processedArtists} favorite artists</p>
+                                 <p>Found releases for {releasesResult.processedArtists} similar artists</p>
+                                 <p><a href="/">Return to main page</a></p>
+                               </div>
+                             |]
+                     ),
                      ( "artist",
                        do
                          HtmlStream
@@ -443,8 +469,7 @@ htmlUi = do
                             onlyFavourites = True,
                             disallowedReleaseTypes =
                               [ releaseTypeBootleg,
-                                releaseTypeGuestAppearance,
-                                releaseTypeRemix
+                                releaseTypeGuestAppearance
                               ],
                             ..
                           }
@@ -456,7 +481,9 @@ htmlUi = do
                           { limitResults = Just 50,
                             disallowedReleaseTypes =
                               [ releaseTypeBootleg,
-                                releaseTypeGuestAppearance
+                                releaseTypeGuestAppearance,
+                                releaseTypeRemix,
+                                releaseTypeDJMix
                               ]
                           }
                       )
@@ -465,7 +492,17 @@ htmlUi = do
                     Nothing -> [hsx|<h1>Latest Releases</h1><p>No torrents found</p>|]
                     Just d' -> mkBestTorrentsTableSection (lbl #sectionName "Latest Releases") d'
               let recommendedTableHtml = case recommendedReleases & nonEmpty of
-                    Nothing -> [hsx|<h1>Recommended</h1><p>No recommended releases found</p>|]
+                    Nothing ->
+                      [hsx|
+                      <h1>Recommended</h1>
+                      <p>No recommended releases found</p>
+                      <form action="populate-recommendations" method="post">
+                        <button type="submit" hx-disabled-elt="this">
+                          Fetch New Recommendations
+                        </button>
+                        <div class="htmx-indicator">Fetching recommendations...</div>
+                      </form>
+                    |]
                     Just d' -> mkRecommendedTorrentsTableSection (lbl #sectionName "Recommended") d'
               pure (latestTable, recommendedTableHtml)
           )
@@ -528,6 +565,7 @@ mainHtml' dat = do
               <button type="submit" hx-disabled-elt="this">Search</button>
               <div class="htmx-indicator">Search running!</div>
             </form>
+
             <div>
               {dat.mainContent}
             </div>
@@ -983,63 +1021,29 @@ bestTorrentsDataDefault =
 -- | Get recommended torrents from similar artists (not already in favorites)
 getRecommendedTorrentsData ::
   RecommendedTorrentsData ->
-  AppTransaction [T2 "torrentData" (TorrentData (Label "percentDone" Percentage)) "recommendedBy" [T2 "artistId" Int "artistName" Text]]
+  AppTransaction [T2 "torrentData" (TorrentData (Label "percentDone" Percentage)) "recommendedBy" [T3 "favoritedArtistId" Int "favoritedArtistName" Text "recommendedArtistId" Int]]
 getRecommendedTorrentsData opts = inSpan' "get recommended torrents data" $ \span -> do
-  -- Get similar artist IDs and names from database (already fetched and stored)
-  similarArtistInfo <- inSpan "get similar artist info" $ do
-    queryWith
-      [sql|
-      SELECT sa.similar_artist_id, similar_a.artist_name as similar_artist_name, sa.artist_id, fav_a.artist_name as favorited_artist_name
-      FROM redacted.similar_artists sa
-      JOIN redacted.artists similar_a ON similar_a.artist_id = sa.similar_artist_id
-      JOIN redacted.artists fav_a ON fav_a.artist_id = sa.artist_id
-      WHERE sa.artist_id IN (SELECT artist_id FROM redacted.artist_favourites)
-        AND sa.similar_artist_id NOT IN (SELECT artist_id FROM redacted.artist_favourites)
-      ORDER BY sa.similar_artist_id
-      LIMIT 20
-    |]
-      ()
-      ( do
-          similarArtistId <- Dec.fromField @Int
-          similarArtistName <- Dec.fromField @Text
-          favoritedArtistId <- Dec.fromField @Int
-          favoritedArtistName <- Dec.fromField @Text
-          pure (similarArtistId, similarArtistName, favoritedArtistId, favoritedArtistName)
-      )
+  -- Get recommendations directly from SQL with all mappings included
+  recommendationsWithoutPercentage <- getBestRecommendations
+    ( t2
+        #disallowedReleaseTypes
+        opts.disallowedReleaseTypes
+        #limitResults
+        opts.limitResults
+    )
 
-  case similarArtistInfo of
+  case recommendationsWithoutPercentage of
     [] -> do
-      addAttribute span "similar-artists.count" (0 :: Int, intDecimalT)
+      addAttribute span "recommendations.count" (0 :: Int, intDecimalT)
       pure []
-    artistInfo -> do
-      let artistIds = artistInfo <&> (\(similarArtistId, _, _, _) -> similarArtistId)
-      -- Map from similar artist ID to list of favorited artists that find it similar
-      let similarToFavoritedMap =
-            artistInfo
-              & List.foldl'
-                ( \acc (similarArtistId, _, favoritedArtistId, favoritedArtistName) ->
-                    Map.insertWith (<>) similarArtistId [(favoritedArtistId, favoritedArtistName)] acc
-                )
-                Map.empty
-      addAttribute span "similar-artists.count" (List.length artistIds, intDecimalT)
-
-      -- Get all torrents, then filter to similar artists
-      let disallowedReleaseTypes = opts.disallowedReleaseTypes
-      let limitResults = opts.limitResults
-      -- Get recommendations: one highest-weighted album per similar artist
-      filteredBest :: [TorrentData ()] <-
-        getBestRecommendations
-          ( t2
-              #disallowedReleaseTypes
-              disallowedReleaseTypes
-              #limitResults
-              limitResults
-          )
+    recommendations -> do
+      addAttribute span "recommendations.count" (List.length recommendations, intDecimalT)
 
       -- Apply transmission status updates like in getBestTorrentsData
+      let torrentsForStatus = recommendations <&> (.torrentData)
       (statusInfo, transmissionStatus) <-
         getAndUpdateTransmissionTorrentsStatus
-          ( filteredBest
+          ( torrentsForStatus
               & mapMaybe
                 ( \td -> case td.torrentStatus of
                     InTransmission h -> Just (getLabel @"torrentHash" h, td)
@@ -1048,58 +1052,34 @@ getRecommendedTorrentsData opts = inSpan' "get recommended torrents data" $ \spa
               & Map.fromList
           )
 
-      bestBest <-
+      updatedRecommendations <-
         if statusInfo.knownTorrentsStale
           then inSpan' "Fetch recommended torrents again" $ \span' -> do
             addEventSimple span' "The transmission torrent list was out of date, refetching torrent list."
             getBestRecommendations
               ( t2
                   #disallowedReleaseTypes
-                  disallowedReleaseTypes
+                  opts.disallowedReleaseTypes
                   #limitResults
-                  limitResults
+                  opts.limitResults
               )
-          else pure filteredBest
+          else pure recommendations
 
       pure $
-        bestBest
-          --  we have to update the status of every torrent that's not in tranmission anymore
-          <&> ( \td -> case td.torrentStatus of
-                  InTransmission info ->
-                    case transmissionStatus & Map.lookup (getLabel @"torrentHash" info) of
-                      Nothing -> td {torrentStatus = NotInTransmissionYet}
-                      Just transmissionInfo -> td {torrentStatus = InTransmission (T2 (getLabel @"torrentHash" info) (label @"transmissionInfo" transmissionInfo))}
-                  NotInTransmissionYet -> td {torrentStatus = NotInTransmissionYet}
-                  NoTorrentFileYet -> td {torrentStatus = NoTorrentFileYet}
+        updatedRecommendations
+          <&> ( \rec ->
+                  let td = rec.torrentData
+                      updatedTd = case td.torrentStatus of
+                        InTransmission info ->
+                          case transmissionStatus & Map.lookup (getLabel @"torrentHash" info) of
+                            Nothing -> td {torrentStatus = NotInTransmissionYet}
+                            Just transmissionInfo -> td {torrentStatus = InTransmission (T2 (getLabel @"torrentHash" info) (label @"transmissionInfo" transmissionInfo))}
+                        NotInTransmissionYet -> td {torrentStatus = NotInTransmissionYet}
+                        NoTorrentFileYet -> td {torrentStatus = NoTorrentFileYet}
+                   in T2
+                        (label @"torrentData" updatedTd)
+                        (label @"recommendedBy" rec.recommendedBy)
               )
-          -- Map each torrent to include which favorited artists recommended it
-          & mapMaybe
-            ( \td ->
-                -- Find all artists in this torrent that are similar to favorited artists
-                let matchingArtists =
-                      td.artists
-                        & mapMaybe
-                          ( \artist ->
-                              let artistId = getField @"artistId" artist
-                               in case Map.lookup artistId similarToFavoritedMap of
-                                    Nothing -> Nothing
-                                    Just favoritedArtists -> Just favoritedArtists
-                          )
-                        & concat
-                        & List.nubBy (\(id1, _) (id2, _) -> id1 == id2) -- Remove duplicate favorited artists
-                 in case matchingArtists of
-                      [] -> Nothing -- This shouldn't happen due to earlier filtering
-                      reasons ->
-                        Just $
-                          T2
-                            (label @"torrentData" td)
-                            ( label @"recommendedBy" $
-                                reasons <&> \(favArtistId, favArtistName) ->
-                                  T2
-                                    (label @"artistId" favArtistId)
-                                    (label @"artistName" favArtistName)
-                            )
-            )
 
 getBestTorrentsData ::
   BestTorrentsData ->
@@ -1258,7 +1238,7 @@ mkBestTorrentsTableSection opts torrents = do
 mkRecommendedTorrentsTableSection ::
   (HasField "sectionName" opts Text) =>
   opts ->
-  NonEmpty (T2 "torrentData" (TorrentData (Label "percentDone" Percentage)) "recommendedBy" [T2 "artistId" Int "artistName" Text]) ->
+  NonEmpty (T2 "torrentData" (TorrentData (Label "percentDone" Percentage)) "recommendedBy" [T3 "favoritedArtistId" Int "favoritedArtistName" Text "recommendedArtistId" Int]) ->
   Html
 mkRecommendedTorrentsTableSection opts recommendedTorrents = do
   let localTorrent b = case b.torrentStatus of
@@ -1275,7 +1255,7 @@ mkRecommendedTorrentsTableSection opts recommendedTorrents = do
         |]
         InTransmission info -> [hsx|{info.transmissionInfo.percentDone.unPercentage}% done|]
         NotInTransmissionYet -> [hsx|<button hx-post="snips/redacted/startTorrentFile" hx-swap="outerHTML" hx-vals={Enc.encToBytesUtf8 $ Enc.object [("torrent-id", Enc.int b.torrentId)]}>Start Torrent</button>|]
-  let recommendedRows :: NonEmpty (T2 "torrentData" (TorrentData (Label "percentDone" Percentage)) "recommendedBy" [T2 "artistId" Int "artistName" Text]) -> Html
+  let recommendedRows :: NonEmpty (T2 "torrentData" (TorrentData (Label "percentDone" Percentage)) "recommendedBy" [T3 "favoritedArtistId" Int "favoritedArtistName" Text "recommendedArtistId" Int]) -> Html
       recommendedRows rowData =
         rowData
           & foldMap
@@ -1283,12 +1263,18 @@ mkRecommendedTorrentsTableSection opts recommendedTorrents = do
                 let b = rec.torrentData
                 let reasons = rec.recommendedBy
                 let torrentPosition :: Text = [fmt|torrent-{b.torrentId}|]
+                let recommendedArtistIds = reasons <&> (.recommendedArtistId) & Set.fromList
                 let artists =
                       b.artists
                         <&> ( \a ->
-                                T2
-                                  (label @"url" $ mkArtistLink a)
-                                  (label @"content" $ Html.toHtml @Text a.artistName)
+                                let isRecommended = a.artistId `Set.member` recommendedArtistIds
+                                    content =
+                                      if isRecommended
+                                        then [hsx|<em>{Html.toHtml @Text a.artistName}</em>|]
+                                        else Html.toHtml @Text a.artistName
+                                 in T2
+                                      (label @"url" $ mkArtistLink a)
+                                      (label @"content" content)
                             )
                         & mkLinkList
                 let releaseTypeTooltip rt = [fmt|{rt.stringKey} (Release type ID: {rt.intKey})|] :: Text
@@ -1296,14 +1282,17 @@ mkRecommendedTorrentsTableSection opts recommendedTorrents = do
                       reasons
                         <&> ( \reason ->
                                 T2
-                                  (label @"url" $ mkArtistLink (T2 (label @"artistId" reason.artistId) (label @"artistName" reason.artistName)))
-                                  (label @"content" $ Html.toHtml @Text reason.artistName)
+                                  (label @"url" $ mkArtistLink (T2 (label @"artistId" reason.favoritedArtistId) (label @"artistName" reason.favoritedArtistName)))
+                                  (label @"content" $ Html.toHtml @Text reason.favoritedArtistName)
                             )
                         & mkLinkList
                 [hsx|
                   <tr id={torrentPosition}>
                   <td>{localTorrent b}</td>
                   <td>{Html.toHtml @Int b.groupId}</td>
+                  <td>
+                    {reasonLinks}
+                  </td>
                   <td>
                     {artists}
                   </td>
@@ -1316,9 +1305,7 @@ mkRecommendedTorrentsTableSection opts recommendedTorrents = do
                   <td>{Html.toHtml @Natural b.torrentGroupJson.groupYear}</td>
                   <td>{Html.toHtml @Int b.seedingWeight}</td>
                   <td>{Html.toHtml @Text b.torrentFormat}</td>
-                  <td>
-                    {reasonLinks}
-                  </td>
+
                   <td><details hx-trigger="toggle once" hx-post="snips/redacted/torrentDataJson" hx-vals={Enc.encToBytesUtf8 $ Enc.object [("torrent-id", Enc.int b.torrentId)]}></details></td>
                   </tr>
                 |]
@@ -1326,18 +1313,24 @@ mkRecommendedTorrentsTableSection opts recommendedTorrents = do
 
   [hsx|
         <h2>{opts.sectionName}</h2>
+        <form action="populate-recommendations" method="post" style="margin-bottom: 1em;">
+          <button type="submit" hx-disabled-elt="this">
+            Fetch New Recommendations
+          </button>
+          <div class="htmx-indicator">Fetching recommendations...</div>
+        </form>
         <table class="table">
           <thead>
             <tr>
               <th>Local</th>
               <th>Group ID</th>
+              <th>Reason</th>
               <th>Artist</th>
               <th>Name</th>
               <th>Type</th>
               <th>Year</th>
               <th>Weight</th>
               <th>Format</th>
-              <th>Reason</th>
               <th>Torrent</th>
             </tr>
           </thead>
