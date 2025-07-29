@@ -8,15 +8,20 @@ let
     // depot.nix.getBins pkgs.squashfuse [ "squashfuse" ]
     // depot.nix.getBins pkgs.jq [ "jq" ];
 
-  mpv-script = pkgs.writeTextFile {
-    name = "lyric.lua";
-    text =
+  mpv-script = (pkgs.runCommand "lyric-mpv-script" { } ''
+    mkdir -p $out/share/mpv/scripts
+    cp ${pkgs.writeText "lyric.lua" (
       lib.replaceStrings
         [ "@get_subtitles_command@" ]
         [ (toString lyric-to-temp-file) ]
-        (builtins.readFile ./lyric-mpv-script.lua);
-    derivationArgs.passthru.scriptName = "lyric.lua";
-  };
+        (builtins.readFile ./lyric-mpv-script.lua)
+    )} $out/share/mpv/scripts/lyric.lua
+  '') // { scriptName = "lyric.lua"; };
+
+  timing-mpv-script = (pkgs.runCommand "lyric-timing-mpv-script" { } ''
+    mkdir -p $out/share/mpv/scripts
+    cp ${pkgs.writeText "lyric-timing.lua" (builtins.readFile ./lyric-timing-mpv-script.lua)} $out/share/mpv/scripts/lyric-timing.lua
+  '') // { scriptName = "lyric-timing.lua"; };
 
   lyric-to-temp-file = depot.nix.writeExecline "lyric-to-temp-file" { readNArgs = 1; } [
     "backtick"
@@ -145,5 +150,6 @@ in
   inherit
     lyric
     js
-    mpv-script;
+    mpv-script
+    timing-mpv-script;
 }
