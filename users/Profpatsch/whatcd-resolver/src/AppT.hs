@@ -15,6 +15,7 @@ import Data.HashMap.Strict qualified as HashMap
 import Data.Pool (Pool)
 import Data.String (IsString (fromString))
 import Data.Text qualified as Text
+import Data.Time (UTCTime)
 import Database.PostgreSQL.Simple qualified as Postgres
 import FieldParser (FieldParser)
 import FieldParser qualified as Field
@@ -340,6 +341,9 @@ instance ToOtelJsonAttr Natural where
 
 instance ToOtelJsonAttr Bool where
   toOtelJsonAttrImpl = Enc.bool
+
+instance ToOtelJsonAttr UTCTime where
+  toOtelJsonAttrImpl = Enc.text . showToText
 
 instance (ToOtelJsonAttr a) => ToOtelJsonAttr (Maybe a) where
   toOtelJsonAttrImpl = \case

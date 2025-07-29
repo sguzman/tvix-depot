@@ -280,10 +280,6 @@ import Validation
 doAs :: forall m a. m a -> m a
 doAs = id
 
--- | 'Category.id', an abstracted 'id`'. Can be used with 'Category.>>>', e.g. for our parsers.
-identity :: (Category c) => c a a
-identity = Category.id
-
 -- | Forward-applying 'contramap', like '&'/'$' and '<&>'/'<$>' but for '>$<'.
 (>&<) :: (Contravariant f) => f b -> (a -> b) -> f a
 (>&<) = flip contramap
@@ -303,6 +299,10 @@ infixl 5 >&<
 
 -- like >>>
 infixr 1 &>>
+
+-- | 'Category.id', an abstracted 'id`'. Can be used with 'Category.>>>', e.g. for our parsers.
+identity :: (Category c) => c a a
+identity = Category.id
 
 -- | Categorical constant function,
 -- like 'const' but works for anything that’s a category and profunctor.

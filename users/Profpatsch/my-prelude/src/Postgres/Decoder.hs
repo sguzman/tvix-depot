@@ -174,14 +174,20 @@ json parser = Decoder $ PG.fieldWith $ \field bytes -> do
 --
 -- Also note: `->>` will coerce the json value to @text@, regardless of the content.
 -- So the JSON object @{"foo": {}}"@ would be returned as the text: @"{\"foo\": {}}"@.
+--
+-- As a special case, if the json value is @null@, the parser will return @Nothing@,
+-- without having to parse the whole value (will use an exact string match).
 jsonMay :: (Typeable a) => Json.ParseT ErrorTree Identity a -> Decoder (Maybe a)
 jsonMay parser = Decoder $ PG.fieldWith $ \field bytes -> do
-  val <- PG.fromField @(Maybe Json.Value) field bytes
-  case Json.parseValue parser <$> val of
-    Nothing -> pure Nothing
-    Just (Left err) ->
-      PG.returnError
-        PG.ConversionFailed
-        field
-        (err & Json.jsonParseErrorToErrorTree "Cannot decode jsonb column" & prettyErrorTree & textToString)
-    Just (Right a) -> pure (Just a)
+  if bytes == Just "null"
+    then pure Nothing
+    else do
+      val <- PG.fromField @(Maybe Json.Value) field bytes
+      case Json.parseValue parser <$> val of
+        Nothing -> pure Nothing
+        Just (Left err) ->
+          PG.returnError
+            PG.ConversionFailed
+            field
+            (err & Json.jsonParseErrorToErrorTree "Cannot decode jsonb column" & prettyErrorTree & textToString)
+        Just (Right a) -> pure (Just a)

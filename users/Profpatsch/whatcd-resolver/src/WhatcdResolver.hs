@@ -22,8 +22,10 @@ import Data.HashMap.Strict qualified as HashMap
 import Data.List qualified as List
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Strict qualified as Map
+import Data.Maybe (isJust)
 import Data.Pool qualified as Pool
 import Data.Text qualified as Text
+import Data.Time (UTCTime, getCurrentTime)
 import Database.PostgreSQL.Simple qualified as Postgres
 import Database.PostgreSQL.Simple.Types (Only (..), PGArray (PGArray))
 import Database.Postgres.Temp qualified as TmpPg
@@ -33,7 +35,7 @@ import GHC.Records (HasField (..))
 import Html qualified
 import Http
 import IHP.HSX.QQ (hsx)
-import IHP.HSX.ToHtml (ToHtml)
+import IHP.HSX.ToHtml ()
 import Json qualified
 import Json.Enc (Enc)
 import Json.Enc qualified as Enc
@@ -194,16 +196,35 @@ htmlUi = do
                          dat <- torrentIdMp span
                          runTransaction $ do
                            settings <- getSettings
-                           result <- redactedGetTorrentFileAndInsert (T2 dat (getLabel @"useFreeleechTokens" settings))
-                           -- Check if freeleech tokens were exhausted and auto-disable if needed
-                           when (result.freelechStatus == NoTokensRemaining) $ do
-                             _ <-
-                               writeSettings
-                                 [ T2
-                                     (label @"key" "useFreeleechTokens")
-                                     (label @"val" $ Json.Bool False)
-                                 ]
-                             pure ()
+                           result <-
+                             redactedGetTorrentFileAndInsert
+                               ( t2
+                                   #torrentId
+                                   dat.torrentId
+                                   #freelechTokensExhaustedAt
+                                   settings.freelechTokensExhaustedAt
+                               )
+                           -- Update exhaustion timestamp based on freeleech status
+                           case result.freelechStatus of
+                             NoTokensRemaining -> do
+                               now <- liftIO getCurrentTime
+                               _ <-
+                                 writeSettings
+                                   [ T2
+                                       (label @"key" "freelechTokensExhaustedAt")
+                                       (label @"val" $ Json.toJSON now)
+                                   ]
+                               pure ()
+                             FreeleechPossible -> do
+                               -- Clear exhaustion timestamp if tokens are working
+                               when (isJust settings.freelechTokensExhaustedAt) $ do
+                                 _ <-
+                                   writeSettings
+                                     [ T2
+                                         (label @"key" "freelechTokensExhaustedAt")
+                                         (label @"val" Json.Null)
+                                     ]
+                                 pure ()
                            running <-
                              lift @Transaction $
                                doTransmissionRequest' (transmissionRequestAddTorrent result)
@@ -273,26 +294,6 @@ htmlUi = do
                            )
                      ),
                      ("counter", counterHandler),
-                     ( "settings",
-                       PostAndRedirect
-                         ( do
-                             settings <- runTransaction getSettings
-                             pure $ do
-                               returnTo <- Multipart.fieldLabel @"returnTo" "returnTo" Field.utf8
-                               parsed <- label @"settings" <$> settingsMultipartParser settings
-                               pure $ T2 returnTo parsed
-                         )
-                         $ \_span (s :: T2 "returnTo" Text "settings" Settings) -> do
-                           let Settings {useFreeleechTokens} = s.settings
-                           runTransaction $ do
-                             _ <-
-                               writeSettings
-                                 [ T2
-                                     (label @"key" "useFreeleechTokens")
-                                     (label @"val" $ Json.Bool useFreeleechTokens)
-                                 ]
-                             pure $ label @"redirectTo" (s.returnTo & textToBytesUtf8)
-                     ),
                      ( "artist",
                        do
                          HtmlStream
@@ -483,9 +484,12 @@ data MainHtml = MainHtml
 
 mainHtml' :: MainHtml -> Html
 mainHtml' dat = do
+  let freelechStatus = case dat.settings.freelechTokensExhaustedAt of
+        Nothing -> [hsx|<p>Using freeleech tokens (automatic)</p>|]
+        Just _timestamp -> [hsx|<p>Not using freeleech tokens</p>|]
   [hsx|
             <!-- {dat.counterHtml} -->
-            {settingButtons dat}
+            {freelechStatus}
             {progressPlayer}
             <style>
               progress-player {
@@ -1426,56 +1430,16 @@ withDb act = do
     act db
 
 data Settings = Settings
-  { useFreeleechTokens :: Bool
+  { freelechTokensExhaustedAt :: Maybe UTCTime
   }
-  deriving stock (Generic)
-
-settingFreeleechToken :: Bool -> Settings
-settingFreeleechToken b = Settings {useFreeleechTokens = b}
+  deriving stock (Generic, Show)
+  deriving anyclass (Json.FromJSON, Json.ToJSON)
 
 instance Semigroup Settings where
-  a <> b = Settings {useFreeleechTokens = a.useFreeleechTokens || b.useFreeleechTokens}
+  a <> b = Settings {freelechTokensExhaustedAt = a.freelechTokensExhaustedAt <|> b.freelechTokensExhaustedAt}
 
 instance Monoid Settings where
-  mempty = Settings {useFreeleechTokens = False}
-
-submitSettingForm :: (HasField "returnUrl" r ByteString, ToHtml a) => r -> a -> Html
-submitSettingForm opts inputs =
-  [hsx|
-  <form
-    method="post"
-    action="/settings"
-  >
-    <input type="hidden" name="returnTo" value={opts.returnUrl} />
-    {inputs}
-  </form>
-  |]
-
-settingButtons :: (HasField "returnUrl" opts ByteString, HasField "settings" opts Settings) => opts -> Html
-settingButtons opts =
-  if opts.settings.useFreeleechTokens
-    then
-      submitSettingForm
-        opts
-        [hsx|<p>Using freeleech tokens! <input type="submit" name="useFreeleechTokensOFF" value="Turn off" /></p>|]
-    else
-      submitSettingForm
-        opts
-        [hsx|<p>Not using freeleech tokens <input type="submit" name="useFreeleechTokensON" value="Turn on" /></p>|]
-
-settingsMultipartParser :: (Applicative m) => Settings -> MultipartParseT m Settings
-settingsMultipartParser old = do
-  useFreeleechTokens <- do
-    on <-
-      Multipart.fieldMay
-        "useFreeleechTokensON"
-        (cconst $ True)
-    off <-
-      Multipart.fieldMay
-        "useFreeleechTokensOFF"
-        (cconst $ False)
-    pure $ (on <|> off) & fromMaybe old.useFreeleechTokens
-  pure $ Settings {..}
+  mempty = Settings {freelechTokensExhaustedAt = Nothing}
 
 getSettings :: AppTransaction Settings
 getSettings = inSpan' "Get Settings" $ \span -> do
@@ -1490,7 +1454,16 @@ getSettings = inSpan' "Get Settings" $ \span -> do
           key <- Dec.text
           Dec.jsonMay
             ( case key of
-                "useFreeleechTokens" -> settingFreeleechToken <$> Json.asBool
+                "freelechTokensExhaustedAt" -> do
+                  freelechTokensExhaustedAt <-
+                    ( Field.toJsonParser $
+                        Field.mapError singleError $
+                          Field.jsonString >>> Field.utcTime
+                      )
+                  pure $
+                    Settings
+                      { freelechTokensExhaustedAt = Just freelechTokensExhaustedAt
+                      }
                 _ -> pure mempty
             )
             <&> fromMaybe mempty

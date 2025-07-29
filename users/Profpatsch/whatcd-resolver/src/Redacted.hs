@@ -24,7 +24,7 @@ import Data.List.NonEmpty qualified as NonEmpty
 import Data.Maybe (catMaybes)
 import Data.Text qualified as Text
 import Data.Text.IO qualified as Text.IO
-import Data.Time (NominalDiffTime, UTCTime)
+import Data.Time (NominalDiffTime, UTCTime, addUTCTime, getCurrentTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import Database.PostgreSQL.Simple (Binary (Binary), Only (..))
 import Database.PostgreSQL.Simple qualified as Postgres
@@ -136,12 +136,14 @@ redactedPagedRequest span dat parser =
 
 redactedGetTorrentFile ::
   ( HasField "torrentId" dat Int,
-    HasField "useFreeleechTokens" dat Bool
+    HasField "freelechTokensExhaustedAt" dat (Maybe UTCTime)
   ) =>
   dat ->
   App (T2 "freelechStatus" FreeleechStatus "torrentFile" ByteString)
 redactedGetTorrentFile dat = inSpan' "Redacted Get Torrent File" $ \span -> do
-  let mkRequest reqName useTokens = do
+  let mkRequest req = do
+        let reqName = req.reqName
+        let useTokens = req.useTokens
         let actionArgs =
               [ ("id", Just (buildBytes intDecimalB dat.torrentId))
               ]
@@ -155,8 +157,21 @@ redactedGetTorrentFile dat = inSpan' "Redacted Get Torrent File" $ \span -> do
         addAttribute span reqName (toOtelJsonAttr reqDat)
         mkRedactedApiRequest reqDat
 
-  -- First attempt with freeleech if requested
-  req <- mkRequest "redacted.request" dat.useFreeleechTokens
+  -- Check if we should test freeleech tokens again (if exhausted > 24 hours ago)
+  now <- liftIO getCurrentTime
+  shouldTestFreeleech <- case dat.freelechTokensExhaustedAt of
+    Nothing -> pure True -- No exhaustion recorded: use freeleech tokens
+    Just exhaustedAt -> do
+      let dayAgo = addUTCTime (-86400) now -- 24 hours ago
+      if exhaustedAt < dayAgo
+        then do
+          addEventSimple span "Testing freeleech tokens (24+ hours since exhaustion)"
+          pure True -- Test freeleech regardless of user setting
+        else do
+          pure False -- Skip freeleech, too recent
+
+  -- First attempt with freeleech if should test or user requested
+  req <- mkRequest (t2 #reqName "redacted.request" #useTokens shouldTestFreeleech)
   result <- httpTorrent req
   case result of
     Right torrentFile ->
@@ -169,7 +184,7 @@ redactedGetTorrentFile dat = inSpan' "Redacted Get Torrent File" $ \span -> do
         -- Log that we're retrying due to token exhaustion
         addEventSimple span "Freeleech tokens exhausted, retrying without tokens"
         -- Retry without tokens
-        reqWithoutTokens <- mkRequest "redacted.request.retry" False
+        reqWithoutTokens <- mkRequest (t2 #reqName "redacted.request.retry" #useTokens False)
         retryResult <- httpTorrent reqWithoutTokens
         case retryResult of
           Right torrentFile -> do
@@ -665,7 +680,7 @@ boundedNatural = lmap naturalToInteger (Field.bounded @i "boundedNatural")
 
 redactedGetTorrentFileAndInsert ::
   ( HasField "torrentId" r Int,
-    HasField "useFreeleechTokens" r Bool
+    HasField "freelechTokensExhaustedAt" r (Maybe UTCTime)
   ) =>
   r ->
   AppTransaction (T2 "freelechStatus" FreeleechStatus "torrentFile" ByteString)

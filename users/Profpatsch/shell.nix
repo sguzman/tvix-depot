@@ -21,6 +21,7 @@ pkgs.mkShell {
       h.pa-label
       h.pa-pretty
       h.pa-run-command
+      h.pa-error-tree
       h.ihp-hsx
       h.optparse-simple
       h.PyF
