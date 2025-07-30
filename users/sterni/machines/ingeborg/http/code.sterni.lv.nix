@@ -111,11 +111,10 @@ let
     enable-http-clone=1
     clone-url=https://${virtualHost}/$CGIT_REPO_URL
 
-    enable-blame=1
+    enable-blame=0
     enable-log-filecount=1
     enable-log-linecount=1
     enable-index-owner=0
-    enable-blame=1
     enable-commit-graph=1
 
     robots=noindex,nofollow
