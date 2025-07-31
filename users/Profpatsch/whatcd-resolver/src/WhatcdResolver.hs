@@ -1475,13 +1475,10 @@ migrate = inSpan "Database Migration" $ do
 
     ALTER TABLE redacted.torrents_json
     ADD COLUMN IF NOT EXISTS artist_ids int[] NOT NULL GENERATED ALWAYS AS (COALESCE(artist_record_to_id(full_json_result->'artists'), ARRAY[]::int[])) STORED;
-    ALTER TABLE redacted.torrent_groups
-    ADD COLUMN IF NOT EXISTS artist_ids int[] NOT NULL GENERATED ALWAYS AS (COALESCE(artist_record_to_id(full_json_result->'artists'), ARRAY[]::int[])) STORED;
 
     CREATE INDEX IF NOT EXISTS torrents_json_artist_ids ON redacted.torrents_json USING GIN (artist_ids);
-    CREATE INDEX IF NOT EXISTS torrent_groups_artist_ids ON redacted.torrent_groups USING GIN (artist_ids);
 
-    -- inflect out values of the full json
+    -- inflect out values of the full json.
     CREATE OR REPLACE VIEW redacted.torrents AS
     SELECT
       t.id,

@@ -929,7 +929,7 @@ getBestRecommendations opts = do
               tg.full_json_result->'artists',
               '[]'::jsonb
             ) as artists,
-            t.artist_ids || tg.artist_ids as artist_ids,
+            t.artist_ids as artist_ids,
             tg.full_json_result->>'groupName' AS group_name,
             tg.full_json_result->>'groupYear' AS group_year,
             t.torrent_file IS NOT NULL AS has_torrent_file,
@@ -1102,7 +1102,7 @@ getBestTorrents opts = do
             tg.full_json_result->'artists',
             '[]'::jsonb
           ) as artists,
-          t.artist_ids || tg.artist_ids as artist_ids,
+          t.artist_ids as artist_ids,
           tg.full_json_result->>'groupName' AS group_name,
           tg.full_json_result->>'groupYear' AS group_year,
           t.torrent_file IS NOT NULL AS has_torrent_file,
