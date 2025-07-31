@@ -51,12 +51,39 @@ pub fn main() !void {
     const last_prompt_pos = std.mem.lastIndexOf(u8, content, needle);
 
     if (last_prompt_pos == null) {
-        std.debug.print("Warning: No 'ghci>' prompt found. Showing last 500 chars:\n", .{});
-        const start = if (content.len > 500) content.len - 500 else 0;
+        std.debug.print("Warning: No 'ghci>' prompt found. Showing last 1000 chars:\n", .{});
+        const start = if (content.len > 1000) content.len - 1000 else 0;
         print("{s}\n", .{content[start..]});
         return;
     }
 
-    // Print everything from the last prompt onwards
-    print("{s}", .{content[last_prompt_pos.?..]});
+    // Check if the content after the last prompt is essentially empty (just whitespace)
+    const from_last_prompt = content[last_prompt_pos.?..];
+    var has_meaningful_content = false;
+    var i: usize = needle.len; // Skip past "ghci>"
+    while (i < from_last_prompt.len) : (i += 1) {
+        const char = from_last_prompt[i];
+        if (char != ' ' and char != '\t' and char != '\n' and char != '\r') {
+            has_meaningful_content = true;
+            break;
+        }
+    }
+
+    // If last prompt has no meaningful content, show more context
+    if (!has_meaningful_content) {
+        // Find the second-to-last prompt and show from there
+        const before_last = content[0..last_prompt_pos.?];
+        const second_last_prompt_pos = std.mem.lastIndexOf(u8, before_last, needle);
+        
+        if (second_last_prompt_pos != null) {
+            print("{s}", .{content[second_last_prompt_pos.?..]});
+        } else {
+            // No second prompt found, show last 1000 chars
+            const start = if (content.len > 1000) content.len - 1000 else 0;
+            print("{s}", .{content[start..]});
+        }
+    } else {
+        // Print everything from the last prompt onwards
+        print("{s}", .{from_last_prompt});
+    }
 }
