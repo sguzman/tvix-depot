@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# SPDX-FileCopyrightText: Copyright (c) 2024 by sterni
+# SPDX-FileCopyrightText: Copyright (c) 2024-2025 by sterni
 #
 # WARNING: This script is not well tested and may find a way to eat your commits.
 #
