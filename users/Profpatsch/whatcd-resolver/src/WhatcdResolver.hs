@@ -56,6 +56,7 @@ import Network.Wai.Handler.Warp qualified as Warp
 import Network.Wai.Parse (parseContentType)
 import OpenTelemetry.Attributes qualified as Otel
 import OpenTelemetry.Trace qualified as Otel hiding (getTracer, inSpan, inSpan')
+import OpenTelemetry.Trace.Core qualified as OtelCore
 import OpenTelemetry.Trace.Monad qualified as Otel
 import Parse (Parse)
 import Parse qualified
@@ -438,8 +439,9 @@ htmlUi = do
       runInIO $
         runHandlers
           ( Html $ \span -> do
-              counterHtml <- counterHtmlM
-              mainHtml counterHtml uniqueRunId span
+              -- counterHtml <- counterHtmlM
+              -- mainHtml counterHtml uniqueRunId span
+              appThrow span "Unknown route"
           )
           handlers
           req
@@ -1024,13 +1026,14 @@ getRecommendedTorrentsData ::
   AppTransaction [T2 "torrentData" (TorrentData (Label "percentDone" Percentage)) "recommendedBy" [T3 "favoritedArtistId" Int "favoritedArtistName" Text "recommendedArtistId" Int]]
 getRecommendedTorrentsData opts = inSpan' "get recommended torrents data" $ \span -> do
   -- Get recommendations directly from SQL with all mappings included
-  recommendationsWithoutPercentage <- getBestRecommendations
-    ( t2
-        #disallowedReleaseTypes
-        opts.disallowedReleaseTypes
-        #limitResults
-        opts.limitResults
-    )
+  recommendationsWithoutPercentage <-
+    getBestRecommendations
+      ( t2
+          #disallowedReleaseTypes
+          opts.disallowedReleaseTypes
+          #limitResults
+          opts.limitResults
+      )
 
   case recommendationsWithoutPercentage of
     [] -> do
@@ -1550,8 +1553,19 @@ runAppWith appT = withTracer $ \tracer -> withDb $ \db -> do
   pgConnPool <-
     Pool.newPool $
       Pool.defaultPoolConfig
-        {- resource init action -} (Postgres.connectPostgreSQL (db & TmpPg.toConnectionString))
-        {- resource destruction -} Postgres.close
+        {- resource init action -} ( OtelCore.inSpan
+                                       tracer
+                                       "Postgres: Create Connection"
+                                       Otel.defaultSpanArguments
+                                       (Postgres.connectPostgreSQL (db & TmpPg.toConnectionString))
+                                   )
+        {- resource destruction -} ( \conn ->
+                                       OtelCore.inSpan
+                                         tracer
+                                         "Postgres: Destroy Connection"
+                                         Otel.defaultSpanArguments
+                                         (Postgres.close conn)
+                                   )
         {- unusedResourceOpenTime -} 600
         {- max resources across all stripes -} 20
   transmissionSessionId <- newIORef Nothing

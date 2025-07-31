@@ -375,6 +375,18 @@ tmux capture-pane -t session -S -200 -p > debug-output.txt
 tmux resize-window -t session -x 120 -y 50
 ```
 
+#### GHCi Capture Tool
+
+**Use the custom ghci-capture tool instead of raw tmux capture**:
+
+```bash
+# Use relative path to the tool
+./ghci-capture session-name
+
+# Shows intelligent context - if last prompt is empty, shows previous command output
+# Much better than raw tmux capture for GHCi sessions
+```
+
 #### Multi-line Input with tmux send-keys
 
 When sending multi-line inputs to a tmux pane, use the following strategies:

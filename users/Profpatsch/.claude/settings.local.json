@@ -30,7 +30,11 @@
       "Bash(true)",
       "Bash(cat:*)",
       "Bash(mkdir:*)",
-      "Bash(tmux kill-session:*)"
+      "Bash(tmux kill-session:*)",
+      "Bash(tmux set-option:*)",
+      "Bash(ghci-capture:*)",
+      "Bash(./ghci-capture whatcd-repl)",
+      "Bash(psql:*)"
     ],
     "deny": []
   }
