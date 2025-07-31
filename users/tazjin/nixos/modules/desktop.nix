@@ -22,13 +22,13 @@
     };
   };
 
-  services.displayManager.sessionPackages = [ pkgs.niri ];
+  programs.niri.enable = true;
+  services.gnome.gcr-ssh-agent.enable = lib.mkForce false;
 
   programs.xwayland.enable = true;
 
   environment.systemPackages = with pkgs; [
     # core packages
-    niri
     xwayland-satellite
     swaylock
 
@@ -62,7 +62,14 @@
       xdg-desktop-portal-gtk
       xdg-desktop-portal-gnome
     ];
-    config.common.default = "*";
+
+    config = {
+      common = {
+        default = [ "gtk" ];
+        "org.freedesktop.impl.portal.ScreenCast" = [ "gnome" ];
+        "org.freedesktop.impl.portal.Secret" = [ "gnome-keyring" ];
+      };
+    };
   };
 
   # swaylock needs an empty PAM configuration, otherwise it locks the user out
