@@ -97,10 +97,9 @@ let
         ])
       }
 
-      OUTPUT="$1"
       REPO="$(mktemp -d)"
       DOTTIME="$(date --utc "+%Y-%m-%d %H·%M")$(date "+%:::z")"
-      readonly REPO OUTPUT DOTTIME
+      readonly REPO DOTTIME
 
       cleanup() {
         rm -rf "$REPO"
@@ -119,35 +118,35 @@ let
       KRANK2HTML_LINK_FORMAT=${linkFormat}
       export KRANK2HTML_LINK_FORMAT
 
-      printf '<!doctype html><html lang="en">' >> "$OUTPUT"
+      printf '<!doctype html><html lang="en">'
       printf '%s' ${lib.escapeShellArg (
         <head> {} [
           commonHead
           (<title> {} (title false))
         ]
-      )} >> "$OUTPUT"
-      printf '<body>' >> "$OUTPUT"
+      )}
+      printf '<body>'
       printf '%s' ${lib.escapeShellArg (
         <header> {} [
           navigation
           (<h1> {} (title true))
         ]
-      )} >> "$OUTPUT"
+      )}
 
       set +e
       # No support for credential files at the moment
       # https://github.com/guibou/krank/issues/87#issuecomment-2948915145
       git -c 'core.quotePath=false' ls-files -z -- ${lib.escapeShellArgs paths} \
         | xargs -0 krank --issuetracker-githubkey "$(cat "$CREDENTIALS_DIRECTORY/github")" \
-        | krank2html >> "$OUTPUT"
+        | krank2html
       krank_status=$?
       set -e
 
       [[ "$krank_status" == 0 ]] || \
-        printf '<p>Warning: Errors occurred during generation. Report may be incomplete.' >> "$OUTPUT"
+        printf '<p>Warning: Errors occurred during generation. Report may be incomplete.'
 
-      printf '</main>' >> "$OUTPUT"
-      printf '<footer><p>last updated: %s</footer>' "$DOTTIME" >> "$OUTPUT"
+      printf '</main>'
+      printf '<footer><p>last updated: %s</footer>' "$DOTTIME"
     '';
 
   secretName = "krank-github-token";
@@ -215,7 +214,10 @@ in
 
       {
         services.depot.atomically-update.${unitName} = {
-          exec = generateRepoReport repo;
+          exec = {
+            path = generateRepoReport repo;
+            output = "stdout";
+          };
           user = "krank";
           group = "krank";
         };

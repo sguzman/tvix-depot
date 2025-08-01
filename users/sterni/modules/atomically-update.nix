@@ -27,10 +27,11 @@
 #
 # Changes
 #
+# 2. Allow user supplied program to write to stdout instead of a temporary file.
 # 1. Allow configuring the user/group to run as.
 # 0. Initial Version
 #
-{ lib, config, options, pkgs, ... }:
+{ lib, config, options, pkgs, depot, ... }:
 
 # TODO(sterni): allow exec to read previous version of the file or directory
 
@@ -54,7 +55,7 @@ let
     readonly exec name
 
     # This doubles as a sanity check that we don't have the arguments mixed up
-    printf 'Using %s to update %s\n' "$(command -v "$exec")" "$name" >&2
+    printf 'Updating %s using %s\n' "$name" "$(command -v "$exec")" >&2
 
     staging_dir="$(mktemp -d)"
     readonly staging_dir
@@ -79,7 +80,17 @@ let
     mv "$staging_dir/$name" "$STATE_DIRECTORY/$name"
   '';
 
-  # TODO(sterni): atomically-update-from-stdout
+  atomically-update-from-stdout = checkedScript "atomically-update-from-stdout" ''
+    set -eu
+
+    exec="$1"
+    name="$2"
+
+    # This doubles as a sanity check that we don't have the arguments mixed up
+    printf 'Updating %s from stdout of %s\n' "$name" "$(command -v "$exec")" >&2
+
+    "$exec" | ${lib.getExe depot.third_party.spit} "$STATE_DIRECTORY/$name"
+  '';
 in
 
 {
@@ -106,21 +117,43 @@ in
               default = true;
               example = false;
             };
-            exec = lib.mkOption {
+            exec.path = lib.mkOption {
               type = lib.types.either lib.types.package lib.types.path;
               description = ''
                 Program atomically-update should execute to produce the target
                 file or directory. This needs to either be a path to an
                 executable or a derivation whose output is an executable file.
 
-                The program is called with a single argument which is the path
-                of the file or directory it should create. atomically-update
-                ensures that the parent directory of the path exists.
+                How the program is called depends on
+                {option}`services.atomically-update.${name}.exec.output`.
               '';
               example = lib.literalExpression ''
+                # Assumes services.atomically-update.${name}.exec.output == "path"
                 writeShellScript "hello" '''
                   echo "hello" > "$1"
                 ''''';
+            };
+            exec.output = lib.mkOption {
+              type = lib.types.enum [
+                "path"
+                "stdout"
+              ];
+              description = ''
+                Where {option}`services.atomically-update.${name}.exec.path`
+                writes its output to.
+
+                 - If `path`, the user supplied program is called with a path as
+                   its first argument. The program should create its output file
+                   or directory at the location it points to.
+
+                 - If `stdout`, atomically-update calls the program without any
+                   arguments and writes its stdout to the target which is
+                   implied to be a file. Note that the target file will always
+                   be truncated and overwritten – even if the generating process
+                   returns with a non-zero exit code.
+              '';
+              # TODO(sterni): is there a good way to avoid truncation?
+              example = "path";
             };
             # TODO(sterni): file/dir perms
             user = lib.mkOption {
@@ -211,10 +244,17 @@ in
                   PrivateTmp = true;
                   StateDirectory = serviceName;
                   ExecStart =
-                    "${atomically-update-from-path} "
+                    {
+                      stdout = "${atomically-update-from-stdout}";
+                      path = "${atomically-update-from-path}";
+                    }.${exec.output}
                     # This is suboptimal, but there doesn't seem to be a systemd
                     # specific escaping function
-                    + lib.escapeShellArgs [ "${exec}" name ];
+                    + " "
+                    + lib.escapeShellArgs [
+                      "${exec.path}"
+                      name
+                    ];
                 }
 
                 (lib.mkIf (user != null) { User = user; })
