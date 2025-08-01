@@ -68,6 +68,7 @@ in
       pkgs.foot.terminfo
       pkgs.vim
       pkgs.smartmontools
+      depot.third_party.asncounter
     ];
 
     security.acme = {
