@@ -64,7 +64,6 @@ in
     environment.systemPackages = [
       pkgs.wget
       pkgs.git
-      pkgs.stow
       pkgs.htop
       pkgs.foot.terminfo
       pkgs.vim
