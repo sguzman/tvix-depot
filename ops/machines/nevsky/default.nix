@@ -27,7 +27,7 @@ in
     (mod "smtprelay.nix")
     (mod "teleirc.nix")
     (mod "tvl-buildkite.nix")
-    (mod "tvl-slapd/default.nix")
+    (mod "tvl-slapd.nix")
     (mod "tvl-users.nix")
     (mod "vmangos.nix")
     (mod "www/auth.tvl.fyi.nix")
