@@ -74,7 +74,5 @@
 
   # If something needs more than 10s to stop it should probably be
   # killed.
-  systemd.extraConfig = ''
-    DefaultTimeoutStopSec=10s
-  '';
+  systemd.settings.Manager.DefaultTimeoutStopSec = "10s";
 }

@@ -7,9 +7,11 @@ depot.nix.readTree.drvTargets {
   nix_2_3 = (super.nix_2_3.override {
     # flaky tests, long painful build, see https://github.com/NixOS/nixpkgs/pull/266443
     withAWS = false;
-  }).overrideAttrs (_: {
+  }).overrideAttrs (oldAttrs: {
     # use TVL maintenance branch for 2.3, which has more fixes than upstream
-    CXXFLAGS = "--std=c++20 -g";
+    env = oldAttrs.env or { } // {
+      CXXFLAGS = oldAttrs.env.CXXFLAGS or "" + " --std=c++20 -g";
+    };
     dontStrip = true;
     src = self.fetchFromGitHub {
       owner = "tvlfyi";
