@@ -22,7 +22,7 @@ let
       dst = [ "*:*" ];
     }];
 
-    groups."group:builders" = [ "tvl" "tvl-builders" ];
+    groups."group:builders" = [ "tvl@" "tvl-builders@" ];
     tagOwners."tag:builders" = [ "group:builders" ];
   });
 in
