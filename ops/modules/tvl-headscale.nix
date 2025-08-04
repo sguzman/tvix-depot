@@ -34,7 +34,12 @@ in
 
     settings = {
       server_url = "https://net.tvl.fyi";
-      dns.magic_dns = false;
+      dns = {
+        # don't assign dns names to members of the network
+        magic_dns = false;
+        # don't set the headscale dns resolver as the default (we don't configure one)
+        override_local_dns = false;
+      };
       policy.path = acl;
 
       # TLS is handled by nginx
