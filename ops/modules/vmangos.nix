@@ -20,7 +20,8 @@
 
     systemd.services.vmangos-realmd = {
       description = "realmd - WoW authentication server";
-      after = [ "network.target" ];
+      wants = [ "mysql.service" ];
+      after = [ "network.target" "mysql.service" ];
       wantedBy = [ "multi-user.target" ];
 
       serviceConfig = {
@@ -32,7 +33,8 @@
 
     systemd.services.vmangos-mangosd = {
       description = "realmd - WoW world server";
-      after = [ "network.target" ];
+      wants = [ "mysql.service" ];
+      after = [ "network.target" "mysql.service" ];
       wantedBy = [ "multi-user.target" ];
 
       serviceConfig = {
