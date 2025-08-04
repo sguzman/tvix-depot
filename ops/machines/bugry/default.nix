@@ -21,7 +21,8 @@ in
     (mod "www/tvix.dev.nix")
     (mod "www/tvl.fyi.nix")
     (mod "www/tvl.su.nix")
-    (mod "www/wigglydonke.rs.nix")
+    # TODO(???): update wigglydonke.rs DNS record to point to bugry
+    # (mod "www/wigglydonke.rs.nix")
 
     (depot.third_party.agenix.src + "/modules/age.nix")
   ];
