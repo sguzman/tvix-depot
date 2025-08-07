@@ -29,7 +29,7 @@ let
     "${manDir args}/${basename gzip args}";
 
   buildManPage =
-    { requireLint ? false
+    { requireLint ? true
     , gzip ? defaultGzip
     , ...
     }:
@@ -46,6 +46,8 @@ let
         "-mdoc"
         "-T"
         "lint"
+        "-W"
+        "warning"
         source
       ]
       "importas"
