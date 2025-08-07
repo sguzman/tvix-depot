@@ -35,8 +35,7 @@
         inherit specialArgs system;
         modules = [
           configuration
-          (import (depot.path.origSrc + "/ops/modules/default-imports.nix"))
-        ];
+        ] ++ depot.ops.modules.defaultImports;
       };
 
       # This is for `nixos-rebuild build-vm'.
