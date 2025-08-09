@@ -25,6 +25,11 @@
 #
 # - Find known issues / limitations by searching for TODO in this file.
 #
+# Changes
+#
+# 1. Allow configuring the user/group to run as.
+# 0. Initial Version
+#
 { lib, config, options, pkgs, ... }:
 
 # TODO(sterni): allow exec to read previous version of the file or directory
@@ -118,6 +123,25 @@ in
                   echo "hello" > "$1"
                 ''''';
             };
+            # TODO(sterni): file/dir perms
+            user = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              description = ''
+                Name of the user to run {option}`exec` and perform the update
+                (or creation) as. If `null`, systemd's `DynamicUser` feature
+                is used, see {manpage}`systemd.exec(5)`.
+              '';
+              default = null;
+            };
+            group = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              description = ''
+                Name of the group to use for running {option}`exec` and
+                performing the update (or creation). If `null`, systemd's
+                `DynamicUser` feature is used, see {manpage}`systemd.exec(5)`.
+              '';
+              default = null;
+            };
             location = lib.mkOption {
               type = lib.types.path;
               description = ''
@@ -166,6 +190,8 @@ in
           { enable
           , exec
           , serviceName
+          , user
+          , group
           , ...
           }:
           {
@@ -192,6 +218,13 @@ in
                     # specific escaping function
                     + lib.escapeShellArgs [ "${exec}" name ];
                 }
+
+                (lib.mkIf (user != null) { User = user; })
+                (lib.mkIf (group != null) { Group = group; })
+                (lib.mkIf (user == null) {
+                  # Don't run as root
+                  DynamicUser = true;
+                })
               ];
             };
           }
