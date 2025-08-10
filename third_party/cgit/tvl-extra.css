@@ -1,6 +1,6 @@
 /* limit the width of /about/** to help readability */
 .content #summary {
-  max-width: 800px;
+  max-width: 80ch;
 }
 
 /* highlight cheddar callouts in cgit about views */

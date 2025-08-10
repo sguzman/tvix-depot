@@ -111,7 +111,7 @@ let
     route = "/sterni-cgit.css";
     path = pkgs.writeText "sterni-cgit.css" ''
       #summary {
-        max-width: 80em;
+        max-width: 80ch;
       }
 
       #summary * {
