@@ -110,12 +110,12 @@ let
   customCss = {
     route = "/sterni-cgit.css";
     path = pkgs.writeText "sterni-cgit.css" ''
-      #summary {
+      div#cgit div#summary {
         max-width: 80ch;
-      }
+        * {
+          max-width: 100%;
+        }
 
-      #summary * {
-        max-width: 100%;
       }
     '';
   };
