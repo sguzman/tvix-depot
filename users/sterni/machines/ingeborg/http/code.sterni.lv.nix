@@ -93,6 +93,16 @@ let
       ++ lib.mapAttrsToList (n: v: "repo.${n}=${v}") repo.cgit or { }
     );
 
+  # Use mandoc(1) for apparent man pages, //tools/cheddar for everything else
+  about-filter = depot.nix.writeExecline "sterni-about-filter" { readNArgs = 1; } [
+    "ifelse"
+    [ "eltest" "$1" "=~" "^.+\\.[0-9]$" ]
+    [ (lib.getExe' pkgs.mandoc "mandoc") "-T" "html" "-O" "fragment" ]
+    "exec"
+    (lib.getExe' depot.tools.cheddar.about-filter "cheddar-about")
+    "$1"
+  ];
+
   cgitHead = pkgs.writeText "cgit-head.html" ''
     <style>
     #summary {
@@ -128,7 +138,7 @@ let
 
     noplainemail=1
 
-    about-filter=${depot.tools.cheddar.about-filter}/bin/cheddar-about
+    about-filter=${about-filter}
     source-filter=${depot.tools.cheddar}/bin/cheddar
     readme=:README.md
     readme=:readme.md
