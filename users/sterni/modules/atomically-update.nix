@@ -37,48 +37,47 @@
 let
   cfg = config.services.depot.atomically-update;
 
+  # TODO(sterni): this currently creates two derivations, maybe something that can be fixed upstream
+  checkedScript = pkgs.writers.makeScriptWriter {
+    interpreter = pkgs.runtimeShell;
+    # Nixpkgs happily assumes runtimeShell is bash, but we don't have to
+    check = "${lib.getExe pkgs.shellcheck} -s sh";
+  };
+
   # $exec should create $name in $staging_dir (the path to which is passed
   # as argv[1]). We do not care whether it is a file or a directory.
-  atomically-update-from-path = pkgs.writeTextFile {
-    name = "atomically-update-from-path";
-    executable = true;
-    checkPhase = ''
-      "${lib.getExe pkgs.shellcheck}" "$out"
-    '';
-    text = ''
-      #!${pkgs.runtimeShell}
-      set -eu
+  atomically-update-from-path = checkedScript "atomically-update-from-path" ''
+    set -eu
 
-      exec="$1"
-      name="$2"
-      readonly exec name
+    exec="$1"
+    name="$2"
+    readonly exec name
 
-      # This doubles as a sanity check that we don't have the arguments mixed up
-      printf 'Using %s to update %s\n' "$(command -v "$exec")" "$name" >&2
+    # This doubles as a sanity check that we don't have the arguments mixed up
+    printf 'Using %s to update %s\n' "$(command -v "$exec")" "$name" >&2
 
-      staging_dir="$(mktemp -d)"
-      readonly staging_dir
+    staging_dir="$(mktemp -d)"
+    readonly staging_dir
 
-      # cleanup is not guaranteed, in the worst case systemd should take
-      # care of it eventually, see Note [tmp dirs in atomically-update].
-      cleanup() {
-        rm -r "$staging_dir"
-      }
-      trap cleanup EXIT
+    # cleanup is not guaranteed, in the worst case systemd should take
+    # care of it eventually, see Note [tmp dirs in atomically-update].
+    cleanup() {
+      rm -r "$staging_dir"
+    }
+    trap cleanup EXIT
 
-      "$exec" "$staging_dir/$name"
+    "$exec" "$staging_dir/$name"
 
-      # TODO(sterni): add support for directories
-      if test -d "$staging_dir/$name"; then
-        echo "atomically-update doesn't support directories yet" >&2
-        exit 1
-      fi
+    # TODO(sterni): add support for directories
+    if test -d "$staging_dir/$name"; then
+      echo "atomically-update doesn't support directories yet" >&2
+      exit 1
+    fi
 
-      # Note that $STATE_DIRECTORY/$name may appear to differ from
-      # cfg.<name>.location in case of DynamicUser=true, see systemd.exec(5).
-      mv "$staging_dir/$name" "$STATE_DIRECTORY/$name"
-    '';
-  };
+    # Note that $STATE_DIRECTORY/$name may appear to differ from
+    # cfg.<name>.location in case of DynamicUser=true, see systemd.exec(5).
+    mv "$staging_dir/$name" "$STATE_DIRECTORY/$name"
+  '';
 
   # TODO(sterni): atomically-update-from-stdout
 in
@@ -197,7 +196,6 @@ in
           {
             name = serviceName;
             value = {
-              enableStrictShellChecks = true;
               description = "Atomically update ${name}";
               inherit enable;
               wantedBy = [ "multi-user.target" ];
