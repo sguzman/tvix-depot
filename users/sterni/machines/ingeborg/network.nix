@@ -49,8 +49,13 @@ in
         enable = true;
         allowPing = true;
         allowedTCPPorts = [ 22 ];
+        extraPackages = [ pkgs.ipset ];
       };
     };
+
+    environment.systemPackages = [ pkgs.ipset ];
+
+    services.vnstat.enable = true;
 
     systemd.network = {
       enable = true;
