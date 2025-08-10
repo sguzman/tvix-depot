@@ -104,16 +104,21 @@ let
   ];
 
   cgitHead = pkgs.writeText "cgit-head.html" ''
-    <style>
-    #summary {
-      max-width: 80em;
-    }
-
-    #summary * {
-      max-width: 100%;
-    }
-    </style>
+    <link rel="stylesheet" href="${customCss.route}">
   '';
+
+  customCss = {
+    route = "/sterni-cgit.css";
+    path = pkgs.writeText "sterni-cgit.css" ''
+      #summary {
+        max-width: 80em;
+      }
+
+      #summary * {
+        max-width: 100%;
+      }
+    '';
+  };
 
   cgitConfig = pkgs.writeText "cgitrc" ''
     virtual-root=/
@@ -201,6 +206,10 @@ in
       root = "${pkgs.cgit-pink}/cgit/";
       extraConfig = ''
         try_files $uri @cgit;
+
+        location = ${customCss.route} {
+          alias ${customCss.path};
+        }
 
         # Note this overrides the default robots.txt cgit-pink ships
         location = /robots.txt {
