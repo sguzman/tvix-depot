@@ -116,6 +116,11 @@ let
           max-width: 100%;
         }
 
+        /* just do regular links */
+        a {
+          text-decoration: underline;
+          color: LinkText;
+        }
       }
     '';
   };
