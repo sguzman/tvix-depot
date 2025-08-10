@@ -121,6 +121,29 @@ let
           text-decoration: underline;
           color: LinkText;
         }
+
+        /* Special rules for mandoc generated about pages, based on the mandoc(1)
+           minimal embedded style sheet for -Thtml
+        */
+        table.head, table.foot { width: 100%; }
+        td.head-rtitle, td.foot-os { text-align: right; }
+        td.head-vol { text-align: center; }
+        .Nd, .Bf, .Op { display: inline; }
+        .Pa, .Ad { font-style: italic; }
+        .Ms { font-weight: bold; }
+        .Bl-diag > dt { font-weight: bold; }
+        code.Nm, .Fl, .Cm, .Ic, code.In, .Fd, .Fn, .Cd {
+          font-weight: bold;
+          font-family: inherit;
+        }
+        /* extra rules */
+        .permalink {
+          color: #333; /* cgit default */
+          text-decoration: underline dotted LinkText;
+          text-decoration-thickness: 0.125rem; /* make sure this is properly visible */
+        }
+        table.head { border-bottom: 1px dotted #333; }
+        table.foot { border-top: 1px dotted #333; }
       }
     '';
   };
