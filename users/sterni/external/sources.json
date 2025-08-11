@@ -5,10 +5,10 @@
         "homepage": "https://flipdot.openlab-augsburg.de",
         "owner": "openlab-aux",
         "repo": "flipdot-gschichtler",
-        "rev": "34dde79f6b8845217148ddcd08900d4b34592d1e",
-        "sha256": "07hk5r1v1vzda6fralys60w8x5y13d66dbk8clnmfpakgc0rwj3j",
+        "rev": "50d74642686fbb81ba0a88d1cf31497330f63645",
+        "sha256": "09a8cj1ka580jb982rplk1pxrbdcrx7x6w5rl5glknwrh08qp77w",
         "type": "tarball",
-        "url": "https://github.com/openlab-aux/flipdot-gschichtler/archive/34dde79f6b8845217148ddcd08900d4b34592d1e.tar.gz",
+        "url": "https://github.com/openlab-aux/flipdot-gschichtler/archive/50d74642686fbb81ba0a88d1cf31497330f63645.tar.gz",
         "url_template": "https://github.com/<owner>/<repo>/archive/<rev>.tar.gz"
     },
     "likely-music": {
