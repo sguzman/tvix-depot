@@ -116,6 +116,12 @@ let
           max-width: 100%;
         }
 
+        /* allow code blocks to escape the confines */
+        pre {
+          width: max-content;
+          max-width: revert;
+        }
+
         /* just do regular links */
         a {
           text-decoration: underline;
