@@ -20,7 +20,8 @@
       subpixel.lcdfilter = "light";
 
       defaultFonts = {
-        monospace = [ "JetBrains Mono" ];
+        monospace = [ "Go Mono" ];
+        sansSerif = [ "Go" ];
       };
     };
   };
