@@ -8,6 +8,7 @@
       corefonts
       dejavu_fonts
       font-awesome
+      go-font
       jetbrains-mono
       noto-fonts-cjk-sans
       noto-fonts-color-emoji
