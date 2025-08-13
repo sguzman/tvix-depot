@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-only
-# SPDX-FileCopyrightText: © 2022 The TVL Contributors
+# SPDX-FileCopyrightText: © 2022-2025 The TVL Contributors
 # SPDX-FileCopyrightText: © 2004-2022 The Nix Contributors
 #
 # Execute language tests found in tvix_tests and nix_tests
@@ -9,7 +9,7 @@
 let
   testRoot = ../eval/src/tests;
 
-  inherit (pkgs.nixVersions) nix_2_3;
+  inherit (pkgs) nix_2_3;
   # The latest Nix version we've verified to work for our testing suite.
   nix_latest_verified = pkgs.nixVersions.nix_2_29;
 
