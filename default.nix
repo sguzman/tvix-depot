@@ -53,12 +53,21 @@ let
     ];
   };
 
+  # Check that NIX_PATH lookup refers to dir or files in dir.
+  matchNixPathPrefix = dir: path:
+    (builtins.stringLength path == builtins.stringLength dir && path == dir)
+    || builtins.substring 0 (builtins.stringLength dir + 1) path == (dir + "/");
+
   readDepot = depotArgs: readTree {
     args = depotArgs;
     path = ./.;
     filter = parts: args: corpFilter parts (usersFilter parts args);
     scopedArgs = {
-      __findFile = _: _: throw "Do not import from NIX_PATH in the depot!";
+      __findFile = nixPath: file:
+        # Allow <nix/fetchurl.nix> and freinds
+        if matchNixPathPrefix "nix" file
+        then __findFile nixPath file
+        else throw "Do not import from NIX_PATH in the depot!";
       builtins = builtins // {
         currentSystem = throw "Use localSystem from the readTree args instead of builtins.currentSystem!";
       };

@@ -1,4 +1,4 @@
-{ depot, pkgs, lib, ... }:
+{ depot, pkgs, lib, localSystem, ... }:
 
 let
   # dependency imports
@@ -195,7 +195,10 @@ let
     </details>
   '';
 
-  defaultNixpkgsArgs = { allowBroken = false; };
+  defaultNixpkgsArgs = {
+    localSystem.system = localSystem;
+    allowBroken = false;
+  };
 
   reportForNixpkgs =
     { nixpkgsPath

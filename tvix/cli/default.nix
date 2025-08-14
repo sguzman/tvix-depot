@@ -1,4 +1,4 @@
-{ depot, pkgs, lib, ... }:
+{ depot, pkgs, lib, localSystem, ... }:
 
 (depot.tvix.crates.workspaceMembers.tvix-cli.build.override {
   runTests = true;
@@ -41,10 +41,15 @@ let
       touch $out
     '');
 
+  # Let's ignore externalArgs.nixpkgsConfig for now
+  # TODO(sterni): we should probably hardcode system instead of using localSystem
+  nixpkgsArgsValue.localSystem.system = localSystem;
+  nixpkgsArgsExpr = "{ localSystem.system = \"${localSystem}\"; }";
+
   mkNixpkgsBenchmark = attrpath:
     mkExprBenchmark {
       description = builtins.replaceStrings [ ".drv" ] [ "-drv" ] attrpath;
-      expr = "(import ${pkgs.path} {}).${attrpath}";
+      expr = "(import ${pkgs.path} ${nixpkgsArgsExpr}).${attrpath}";
     };
 
   # Constructs a Derivation invoking tvix-cli inside a build, ensures the
@@ -57,13 +62,13 @@ let
       assert lib.assertMsg (attrPath != null || expr != null) "Either 'attrPath' or 'expr' must be set.";
       assert lib.assertMsg (expr != null -> expectedPath != null) "For 'expr', 'expectedPath' must be given explicitly.";
       let
-        expectedPath' = args.expectedPath or (lib.getAttrFromPath attrPath (import pkgs.path { }));
+        expectedPath' = args.expectedPath or (lib.getAttrFromPath attrPath (import pkgs.path nixpkgsArgsValue));
         renderedAttrPath = lib.concatStringsSep "." attrPath;
         name = "tvix-eval-test-${builtins.replaceStrings [".drv"] ["-drv"] (if expr != null then "custom-expr" else renderedAttrPath)}";
       in
       (pkgs.runCommand name { } ''
         export SSL_CERT_FILE=/dev/null
-        TVIX_OUTPUT=$(${tvix-cli}/bin/tvix --no-warnings -E '${if expr != null then expr else "(import ${pkgs.path} {}).${renderedAttrPath}"}')
+        TVIX_OUTPUT=$(${tvix-cli}/bin/tvix --no-warnings -E '${if expr != null then expr else "(import ${pkgs.path} ${nixpkgsArgsExpr}).${renderedAttrPath}"}')
         EXPECTED='${/* the verbatim expected Tvix output: */ "=> \"${builtins.unsafeDiscardStringContext expectedPath'}\" :: string"}'
 
         echo "Tvix output: ''${TVIX_OUTPUT}"
@@ -83,7 +88,7 @@ let
     benchmark-firefox = (mkNixpkgsBenchmark "firefox.outPath");
     benchmark-cross-firefox = (mkNixpkgsBenchmark "pkgsCross.aarch64-multiplatform.firefox.outPath");
     # Example used for benchmarking LightSpan::Delayed in commit bf286a54bc2ac5eeb78c3d5c5ae66e9af24d74d4
-    benchmark-nixpkgs-attrnames = (mkExprBenchmark { expr = "builtins.length (builtins.attrNames (import ${pkgs.path} {}))"; description = "nixpkgs-attrnames"; });
+    benchmark-nixpkgs-attrnames = (mkExprBenchmark { expr = "builtins.length (builtins.attrNames (import ${pkgs.path} ${nixpkgsArgsExpr}))"; description = "nixpkgs-attrnames"; });
   };
 
   evalTests = {
@@ -98,12 +103,12 @@ let
     # The NixOS docs generate a JSON file with all the NixOS options, and so output is different between Tvix (and Nix 2.12+) and our CI runner's Nix version,
     # so we disable the NixOS docs generation for now. TODO(kranzes): Re-enable NixOS docs once the CI runner is using a newer Nix version.
     eval-nixpkgs-nixos-gnome-installer-drvpath = (mkNixpkgsEvalTest {
-      expr = "(import ${pkgs.path}/nixos/release.nix { configuration = { documentation.nixos.enable = (import ${pkgs.path}/lib).mkForce false; }; }).iso_graphical.${pkgs.system}.drvPath";
-      expectedPath = (import "${pkgs.path}/nixos/release.nix" { configuration.documentation.nixos.enable = lib.mkForce false; }).iso_graphical.${pkgs.system}.drvPath;
+      expr = "(import ${pkgs.path}/nixos/release.nix { configuration = { documentation.nixos.enable = (import ${pkgs.path}/lib).mkForce false; }; }).iso_graphical.${localSystem}.drvPath";
+      expectedPath = (import "${pkgs.path}/nixos/release.nix" { configuration.documentation.nixos.enable = lib.mkForce false; }).iso_graphical.${localSystem}.drvPath;
     });
     eval-nixpkgs-nixos-gnome-installer-outpath = (mkNixpkgsEvalTest {
-      expr = "(import ${pkgs.path}/nixos/release.nix { configuration = { documentation.nixos.enable = (import ${pkgs.path}/lib).mkForce false; }; }).iso_graphical.${pkgs.system}.outPath";
-      expectedPath = (import "${pkgs.path}/nixos/release.nix" { configuration.documentation.nixos.enable = lib.mkForce false; }).iso_graphical.${pkgs.system}.outPath;
+      expr = "(import ${pkgs.path}/nixos/release.nix { configuration = { documentation.nixos.enable = (import ${pkgs.path}/lib).mkForce false; }; }).iso_graphical.${localSystem}.outPath";
+      expectedPath = (import "${pkgs.path}/nixos/release.nix" { configuration.documentation.nixos.enable = lib.mkForce false; }).iso_graphical.${localSystem}.outPath;
     });
   };
 in
