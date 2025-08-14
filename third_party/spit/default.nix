@@ -3,7 +3,7 @@
 let
   inherit (pkgs) stdenv fetchzip installShellFiles;
   # niv only supports GitHub, so we need to do this manually.
-  rev = "6354a58f9d0924781660bcb29608917a58941500";
+  rev = "388c1b5e21ae77051720aace5ba84cde20158f96";
 in
 
 stdenv.mkDerivation {
@@ -12,7 +12,7 @@ stdenv.mkDerivation {
 
   src = fetchzip {
     url = "https://git.vuxu.org/spit/snapshot/spit-${rev}.tar.gz";
-    sha256 = "07c2a23rdk471f5y4p4hgankfpbapcyhgc8jb96q4v8pahvc1nyx";
+    sha256 = "1yagx7r8k526bknvq13357rzqgr5a4fnpdi27k9g9nia2xmxs2zk";
   };
 
   nativeBuildInputs = [
@@ -27,7 +27,7 @@ stdenv.mkDerivation {
   '';
 
   meta = {
-    description = "Atomically create file from standard input";
+    description = "Atomically create a file with content";
     platforms = lib.platforms.unix;
     license = lib.licenses.cc0;
     homepage = "https://git.vuxu.org/spit/";

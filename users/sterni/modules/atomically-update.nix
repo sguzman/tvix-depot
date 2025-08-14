@@ -79,18 +79,6 @@ let
     # cfg.<name>.location in case of DynamicUser=true, see systemd.exec(5).
     mv "$staging_dir/$name" "$STATE_DIRECTORY/$name"
   '';
-
-  atomically-update-from-stdout = checkedScript "atomically-update-from-stdout" ''
-    set -eu
-
-    exec="$1"
-    name="$2"
-
-    # This doubles as a sanity check that we don't have the arguments mixed up
-    printf 'Updating %s from stdout of %s\n' "$name" "$(command -v "$exec")" >&2
-
-    "$exec" | ${lib.getExe depot.third_party.spit} "$STATE_DIRECTORY/$name"
-  '';
 in
 
 {
@@ -124,6 +112,8 @@ in
                 file or directory. This needs to either be a path to an
                 executable or a derivation whose output is an executable file.
 
+                If the program doesn't exit successfully, no update is performed.
+
                 How the program is called depends on
                 {option}`services.atomically-update.${name}.exec.output`.
               '';
@@ -148,11 +138,8 @@ in
 
                  - If `stdout`, atomically-update calls the program without any
                    arguments and writes its stdout to the target which is
-                   implied to be a file. Note that the target file will always
-                   be truncated and overwritten – even if the generating process
-                   returns with a non-zero exit code.
+                   implied to be a file.
               '';
-              # TODO(sterni): is there a good way to avoid truncation?
               example = "path";
             };
             # TODO(sterni): file/dir perms
@@ -244,17 +231,21 @@ in
                   PrivateTmp = true;
                   StateDirectory = serviceName;
                   ExecStart =
+                    # there doesn't seem to be a systemd specific escaping function
                     {
-                      stdout = "${atomically-update-from-stdout}";
-                      path = "${atomically-update-from-path}";
-                    }.${exec.output}
-                    # This is suboptimal, but there doesn't seem to be a systemd
-                    # specific escaping function
-                    + " "
-                    + lib.escapeShellArgs [
-                      "${exec.path}"
-                      name
-                    ];
+                      stdout =
+                        lib.concatStringsSep " " [
+                          (lib.getExe depot.third_party.spit)
+                          "-x"
+                          "\"\${STATE_DIRECTORY}/${name}\""
+                          (lib.escapeShellArg "${exec.path}")
+                        ];
+                      path =
+                        "${atomically-update-from-path} " + lib.escapeShellArgs [
+                          "${exec.path}"
+                          name
+                        ];
+                    }.${exec.output};
                 }
 
                 (lib.mkIf (user != null) { User = user; })
