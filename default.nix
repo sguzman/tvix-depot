@@ -69,6 +69,8 @@ let
         then __findFile nixPath file
         else throw "Do not import from NIX_PATH in the depot!";
       builtins = builtins // {
+        # Transform Nix 2.3.18 into 2.18.3 with one simple trick!
+        nixVersion = "2.18.3-skibidi";
         currentSystem = throw "Use localSystem from the readTree args instead of builtins.currentSystem!";
       };
     };
