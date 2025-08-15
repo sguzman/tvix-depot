@@ -15,6 +15,8 @@ MkDirP ← •file.CreateDir⍟(¬•file.Exists)
 ⟨R, LR, Execline, GetEnv⟩ ← •Import "run.bqn"
 ⟨ParseInt⟩ ← •Import "integer.bqn"
 
+date ← •Import "datetime.bqn"
+
 Slugify ← '-'⊸⊣⍟(('A'⊸≤ ∧ ≤⟜'z') ¬∘∨ "-_0123456789"⊸(⊑∊˜)⟜<)¨ AsciiDown
 
 RelPath ← •wdpath⊸•file.At
@@ -87,6 +89,7 @@ GitBackend ← {𝕊 config:
       id ⇐ Slugify path DropPrefix extlessp
       # TODO(sterni): extract from file if possible
       title ⇐ •file.Name extlessp
+      # TODO(sterni): differentiate created and updated
       time ⇐ PathDate p
       Render ⇐ {𝕤
         conv ← converters j.ObjGet ext
@@ -114,7 +117,8 @@ WriteEntry ← {outDir 𝕊 entry:
   entryDir ← MkDirP outDir •file.At entry.id
   (entryDir •file.At "index.html") •file.Chars entry.title RenderPage entry.Render entryDir
   # TODO(sterni): urlencode
-  "<li><a href="""∾entry.id∾""">"∾entry.title∾"</a></li>"
+  fmtTime ← date.ToRfc3339 date.FromUnix entry.time
+  "<li><a href="""∾entry.id∾""">"∾entry.title∾"</a> (<time datetime="""∾fmtTime∾""">"∾fmtTime∾"</time>)</li>"
 }
 
 # Main

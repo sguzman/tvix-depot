@@ -9,3 +9,14 @@ ParseInt ⇐ {
   # ty leah2
   (𝕨⊸×+⊣)´ ⌽'0'-˜𝕩
 }
+
+# Truncate towards zero
+Tr ⇐ ⌊∘|××
+# Remainder, counterpart to division truncated towards zero
+Rem ⇐ ×∘⊢×|○|
+# Division truncated towards zero ⋈ Remainder
+QuotRem ⇐ {⟨Tr 𝕨÷𝕩,𝕨 Rem˜𝕩⟩}
+
+# Convert number 𝕩 into an array representation of a mixed radix number
+# according to 𝕨, i.e. APL ⊤.
+ToMixedRadix ⇐ {(⊑⌽)¨ (<𝕩‿0)⊸((⊑⊸QuotRem)`)⌾⌽ 𝕨}
