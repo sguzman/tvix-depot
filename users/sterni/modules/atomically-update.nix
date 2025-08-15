@@ -230,21 +230,20 @@ in
                   Type = "oneshot";
                   PrivateTmp = true;
                   StateDirectory = serviceName;
-                  ExecStart =
+                  ExecStart = lib.concatStringsSep " "
                     # there doesn't seem to be a systemd specific escaping function
                     {
-                      stdout =
-                        lib.concatStringsSep " " [
-                          (lib.getExe depot.third_party.spit)
-                          "-x"
-                          "\"\${STATE_DIRECTORY}/${name}\""
-                          (lib.escapeShellArg "${exec.path}")
-                        ];
-                      path =
-                        "${atomically-update-from-path} " + lib.escapeShellArgs [
-                          "${exec.path}"
-                          name
-                        ];
+                      stdout = [
+                        (lib.getExe depot.third_party.spit)
+                        "-x"
+                        "\"\${STATE_DIRECTORY}/${name}\""
+                        (lib.escapeShellArg "${exec.path}")
+                      ];
+                      path = [
+                        "${atomically-update-from-path}"
+                        (lib.escapeShellArg "${exec.path}")
+                        (lib.escapeShellArg name)
+                      ];
                     }.${exec.output};
                 }
 
