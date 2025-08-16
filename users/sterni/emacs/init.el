@@ -108,6 +108,8 @@
 (setq-default indicate-buffer-boundaries 'left)
 (setq sentence-end-double-space nil)
 
+(global-visual-wrap-prefix-mode 1)
+
 ;; search
 
 ;; TODO(sterni): can we use ripgrep for xref?
