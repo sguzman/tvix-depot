@@ -444,7 +444,11 @@ redactedPagedSearchAndInsert ::
 redactedPagedSearchAndInsert opts innerParser pagedRequest = do
   -- The first search returns the amount of pages, so we use that to query all results piece by piece.
   firstPage <- go Nothing
-  let totalPagesToFetch = min opts.maxPages firstPage.pages
+  let totalPagesToFetch =
+        -- 0 requests all pages
+        if opts.maxPages == 0
+          then firstPage.pages
+          else min opts.maxPages firstPage.pages
   let remainingPages = if totalPagesToFetch > 0 then totalPagesToFetch - 1 else 0
   logInfo [fmt|Got the first page, found {remainingPages} more pages|]
   let otherPagesNum = [(2 :: Natural) .. remainingPages]
