@@ -83,7 +83,7 @@ resource "glesys_dnsdomain_record" "tvix_su_tvixbolt_CNAME" {
   domain = glesys_dnsdomain.tvl_su.id
   host   = "tvixbolt"
   type   = "CNAME"
-  data   = "nevsky.tvl.fyi."
+  data   = "bugry.tvl.fyi."
 }
 
 resource "glesys_dnsdomain_record" "tvl_su_inbox_CNAME" {
