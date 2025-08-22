@@ -130,7 +130,7 @@ Then there are the usual (project specific) suspects:
 [LLVM](https://github.com/llvm/llvm-project),
 [OpenBSD](https://cvsweb.openbsd.org/cgi-bin/cvsweb/src/),
 [9front](http://git.9front.org/plan9front/plan9front/HEAD/info.html),
-[plan9port](https://github.com/9fans/plan9port)),
+[plan9port](https://github.com/9fans/plan9port),
 etc.
 
 [monorepo]: https://en.wikipedia.org/wiki/Monorepo
