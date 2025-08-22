@@ -34,10 +34,6 @@ let
     {
       section = "poc";
       repos = {
-        emoji-generic = {
-          description = "generic emoji library for Haskell";
-          upstream = "https://github.com/sternenseemann/emoji-generic.git";
-        };
         grav2ty = {
           description = "“realistic” 2d space game";
           upstream = "https://github.com/sternenseemann/grav2ty.git";
@@ -61,6 +57,10 @@ let
       # TODO(sterni): resisort, klammeraffe, cl-ca, ponify, tinyrl
       section = "archive";
       repos = {
+        emoji-generic = {
+          description = "generic emoji library for Haskell";
+          upstream = "https://github.com/sternenseemann/emoji-generic.git";
+        };
         gopher-proxy = {
           description = "Gopher over HTTP proxy";
           upstream = "https://github.com/sternenseemann/gopher-proxy.git";
