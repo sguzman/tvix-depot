@@ -10,24 +10,29 @@ let
         spacecookie = {
           description = "gopher server (and library for Haskell)";
           upstream = "https://github.com/sternenseemann/spacecookie.git";
+          cgit.homepage = "https://sternenseemann.github.io/spacecookie/";
         };
         "mirror/depot" = {
           description = "monorepo for the virus lounge";
           upstream = "https://code.tvl.fyi/depot.git";
           cgit.defbranch = "canon";
+          cgit.homepage = "https://at.tvl.fyi/?q=%2F%2FREADME.md";
         };
         "mirror/flipdot-gschichtler" = {
           description = "message queue system for OpenLab's flipdot display";
           upstream = "https://github.com/openlab-aux/flipdot-gschichtler.git";
+          cgit.homepage = "https://flipdot.openlab-augsburg.de/";
         };
         "mirror/nixpkgs" = {
           description = "Nix packages collection";
           upstream = "https://github.com/nixos/nixpkgs.git";
           cgit.enable-commit-graph = "0"; # too slow
+          cgit.homepage = "https://github.com/nixos/nixpkgs";
         };
         "mirror/vuizvui" = {
           description = "Nix(OS) expressions used by the OpenLab and its members";
           upstream = "https://github.com/openlab-aux/vuizvui.git";
+          cgit.homepage = "https://hydra.build/job/openlab/vuizvui/manual/latest/download";
         };
       };
     }
@@ -46,10 +51,12 @@ let
           description = "toy font rendering for low pixelcount, high contrast displays";
           upstream = "https://github.com/sternenseemann/buchstabensuppe.git";
           cgit.defbranch = "main";
+          cgit.homepage = "https://sternenseemann.github.io/buchstabensuppe/";
         };
         "mirror/saneterm" = {
           description = "modern line-oriented terminal emulator without support for TUIs";
           upstream = "https://git.8pit.net/saneterm.git";
+          cgit.homepage = "https://git.8pit.net/saneterm/";
         };
       };
     }
@@ -72,6 +79,7 @@ let
         logbook = {
           description = "file format for keeping a personal log";
           upstream = "https://github.com/sternenseemann/logbook.git";
+          cgit.homepage = "https://sternenseemann.github.io/logbook/doc/logbook/index.html";
         };
         sternenblog = {
           description = "file based cgi blog software";
