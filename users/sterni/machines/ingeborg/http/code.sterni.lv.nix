@@ -43,10 +43,6 @@ let
     {
       section = "poc";
       repos = {
-        grav2ty = {
-          description = "“realistic” 2d space game";
-          upstream = "https://github.com/sternenseemann/grav2ty.git";
-        };
         haskell-dot-time = {
           description = "UTC-centric time library for haskell with dot time support";
           cgit.defbranch = "main";
@@ -75,6 +71,10 @@ let
         gopher-proxy = {
           description = "Gopher over HTTP proxy";
           upstream = "https://github.com/sternenseemann/gopher-proxy.git";
+        };
+        grav2ty = {
+          description = "“realistic” 2d space game";
+          upstream = "https://github.com/sternenseemann/grav2ty.git";
         };
         likely-music = {
           description = "experimental application for probabilistic music composition";
