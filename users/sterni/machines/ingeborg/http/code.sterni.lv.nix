@@ -5,10 +5,9 @@ let
 
   repoSections = [
     {
-      section = "active";
       repos = {
         spacecookie = {
-          description = "gopher server (and library for Haskell)";
+          description = "gopher server (and haskell library)";
           upstream = "https://github.com/sternenseemann/spacecookie.git";
           cgit.homepage = "https://sternenseemann.github.io/spacecookie/";
         };
@@ -38,11 +37,6 @@ let
           upstream = "https://github.com/openlab-aux/vuizvui.git";
           cgit.homepage = "https://hydra.build/job/openlab/vuizvui/manual/latest/download";
         };
-      };
-    }
-    {
-      section = "poc";
-      repos = {
         haskell-dot-time = {
           description = "UTC-centric time library for haskell with dot time support";
           cgit.defbranch = "main";
@@ -198,7 +192,7 @@ let
     section-sort=0
     ${
       lib.concatMapStringsSep "\n" (section:
-        ''
+        lib.optionalString (section ? section) ''
           section=${section.section}
 
         ''
