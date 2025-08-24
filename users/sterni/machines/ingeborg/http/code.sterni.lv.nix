@@ -15,6 +15,7 @@ let
         ma = {
           description = "fork of ma, Felix Winkelmann's minimalistic acme clone";
           cgit.defbranch = "canon";
+          cgit.enable-commit-graph = "1";
         };
         "mirror/depot" = {
           description = "monorepo for the virus lounge";
@@ -30,7 +31,6 @@ let
         "mirror/nixpkgs" = {
           description = "Nix packages collection";
           upstream = "https://github.com/nixos/nixpkgs.git";
-          cgit.enable-commit-graph = "0"; # too slow
           cgit.homepage = "https://github.com/nixos/nixpkgs";
         };
         "mirror/vuizvui" = {
@@ -176,7 +176,7 @@ let
     enable-log-filecount=1
     enable-log-linecount=1
     enable-index-owner=0
-    enable-commit-graph=1
+    enable-commit-graph=0
 
     robots=noindex,nofollow
 
