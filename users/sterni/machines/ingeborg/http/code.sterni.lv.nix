@@ -12,6 +12,10 @@ let
           upstream = "https://github.com/sternenseemann/spacecookie.git";
           cgit.homepage = "https://sternenseemann.github.io/spacecookie/";
         };
+        ma = {
+          description = "fork of ma, Felix Winkelmann's minimalistic acme clone";
+          cgit.defbranch = "canon";
+        };
         "mirror/depot" = {
           description = "monorepo for the virus lounge";
           upstream = "https://code.tvl.fyi/depot.git";
@@ -189,6 +193,7 @@ let
     source-filter=${depot.tools.cheddar}/bin/cheddar
     readme=:README.md
     readme=:readme.md
+    readme=:README
 
     section-sort=0
     ${
