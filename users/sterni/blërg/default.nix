@@ -30,7 +30,10 @@ pkgs.runCommandNoCC "blerg"
   inherit buildInputs;
   passthru.shell = pkgs.mkShell {
     name = "blërg-shell";
-    packages = runtimeDependencies ++ buildInputs;
+    packages = runtimeDependencies ++ buildInputs ++ [
+      # for -mhttp.server
+      pkgs.python3
+    ];
     inherit BQN_LIBS;
   };
 }
