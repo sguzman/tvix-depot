@@ -10,6 +10,14 @@ ParseInt ⇐ {
   (𝕨⊸×+⊣)´ ⌽'0'-˜𝕩
 }
 
+FmtInt ⇐ {
+  # Use -, for BQN syntax just use •Fmt
+  𝕨 𝕊 𝕩: 𝕩<0? "-"∾𝕨𝕊|𝕩;
+  # Default: base 10, as with ParseInt, > 10 won't work
+  10 𝕊 𝕩;
+  '0'+𝕨|⌊𝕩÷𝕨⋆⌽↕1⌈⌈•math.Log10 𝕩
+}
+
 # Truncate towards zero
 Tr ⇐ ⌊∘|××
 # Remainder, counterpart to division truncated towards zero

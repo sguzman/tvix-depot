@@ -14,22 +14,24 @@ AssertMatches ← {((•Repr 𝕨)∾"≢"∾•Repr 𝕩)!𝕨≡𝕩}
 ! 146097=date.YearDays 400
 
 ⟨R⟩ ← •Import "run.bqn"
-# TODO(sterni): widen range
+⟨FmtInt⟩ ← •Import "integer.bqn"
 {𝕊 t:
   •Show 𝕩
   d ← date.FromUnix t
   t AssertMatches date.ToUnix d
 
-  expRfc3339 ← R "date"‿"--utc"‿"+%Y-%m-%dT%H:%M:%SZ"‿("--date=@"∾•Fmt t)
+  expRfc3339 ← R "date"‿"--utc"‿"+%Y-%m-%dT%H:%M:%SZ"‿("--date=@"∾FmtInt t)
   expRfc3339 AssertMatches date.ToRfc3339 d
-}¨ (•UnixTime @)∾1000 •rand.Range 2147483647
+}¨ ⥊1‿¯1×⌜0∾1000 •rand.Range ¯1+2⋆53
 
 # integer.bqn
 
 ⟨ParseInt,QuotRem,Tr,ToMixedRadix⟩ ⇐ •Import "integer.bqn"
 
 ! ((ParseInt •Fmt)¨ ≡ ⊢) (-∾⊢) 1000 •rand.Range 4294967296
+! ((ParseInt FmtInt)¨ ≡ ⊢) (-∾⊢) 1000 •rand.Range 4294967296
 ! 493‿420≡8⊸ParseInt¨ "0755"‿"644"
+! "755"‿"644"≡8⊸FmtInt¨ 493‿420
 
 !  1=Tr  1.8
 ! ¯1=Tr ¯1.6
