@@ -1,0 +1,61 @@
+From 76c4f72cdce211a020493c4707eeeb82eb139236 Mon Sep 17 00:00:00 2001
+From: bt <bt@err0.net>
+Date: Sat, 30 Aug 2025 13:40:41 +0200
+Subject: [PATCH] devdraw: fix cursor warping under XWayland
+
+Wayland does not allow (programmatically) moving the mouse while it is
+visible, a restriction XWayland inherits:
+https://cgit.freedesktop.org/xorg/xserver/commit/?id=a6e85e6330adcdcbc
+
+Co-authored-by: sterni <sternenseemann@systemli.org>
+---
+ src/cmd/devdraw/mkwsysrules.sh | 1 +
+ src/cmd/devdraw/x11-inc.h      | 1 +
+ src/cmd/devdraw/x11-screen.c   | 2 ++
+ 3 files changed, 4 insertions(+)
+ mode change 100644 => 100755 src/cmd/devdraw/mkwsysrules.sh
+
+diff --git a/src/cmd/devdraw/mkwsysrules.sh b/src/cmd/devdraw/mkwsysrules.sh
+old mode 100644
+new mode 100755
+index 56dff55a..d2f803c5
+--- a/src/cmd/devdraw/mkwsysrules.sh
++++ b/src/cmd/devdraw/mkwsysrules.sh
+@@ -50,6 +50,7 @@ echo 'X11H='$X11H
+ 
+ if [ $WSYSTYPE = x11 ]; then
+ 	echo 'CFLAGS=$CFLAGS '$X11H
++	echo 'LDFLAGS=$LDFLAGS -lXfixes'
+ 	echo 'HFILES=$HFILES $XHFILES'
+ 	XO=`ls x11-*.c 2>/dev/null | sed 's/\.c$/.o/'`
+ 	echo 'WSYSOFILES=$WSYSOFILES '$XO
+diff --git a/src/cmd/devdraw/x11-inc.h b/src/cmd/devdraw/x11-inc.h
+index ab4c2505..af3ded47 100644
+--- a/src/cmd/devdraw/x11-inc.h
++++ b/src/cmd/devdraw/x11-inc.h
+@@ -16,6 +16,7 @@
+ #include <X11/keysym.h>
+ #include <X11/IntrinsicP.h>
+ #include <X11/StringDefs.h>
++#include <X11/extensions/Xfixes.h>
+ #ifdef SHOWEVENT
+ #include <stdio.h>
+ #include "../rio/showevent/ShowEvent.c"
+diff --git a/src/cmd/devdraw/x11-screen.c b/src/cmd/devdraw/x11-screen.c
+index 201ff044..1a8aac6f 100644
+--- a/src/cmd/devdraw/x11-screen.c
++++ b/src/cmd/devdraw/x11-screen.c
+@@ -1386,8 +1386,10 @@ rpc_setmouse(Client *client, Point p)
+ 	Xwin *w = (Xwin*)client->view;
+ 
+ 	xlock();
++	XFixesHideCursor(_x.display, w->drawable);
+ 	XWarpPointer(_x.display, None, w->drawable, 0, 0, 0, 0, p.x, p.y);
+ 	XFlush(_x.display);
++	XFixesShowCursor(_x.display, w->drawable);
+ 	xunlock();
+ }
+ 
+-- 
+2.50.1
+

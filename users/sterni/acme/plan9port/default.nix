@@ -25,6 +25,11 @@ pkgs.plan9port.overrideAttrs (old: {
     mv plumb/sterni.plumbing plumb/initial.plumbing
   '';
 
+  buildInputs = old.buildInputs or [ ] ++ [
+    # Dependency introduced by ./devdraw-warp-cursor-xwayland.patch
+    pkgs.xorg.libXfixes
+  ];
+
   passthru = old.passthru or { } // {
     g = pkgs.writeShellScriptBin "g" ''
       exec "${pkgs.ripgrep}/bin/rg" -n --column -H --no-heading "$@"
