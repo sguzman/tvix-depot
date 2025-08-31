@@ -165,11 +165,6 @@ depot.nix.readTree.drvTargets {
     ];
   });
 
-  # Dependency isn't supported by Python 3.12
-  html5validator = super.html5validator.override {
-    python3 = self.python311;
-  };
-
   # Useful unreleased commit that fixes misdetection of issue links in markdown
   krank = self.haskell.lib.compose.appendPatch
     (self.fetchpatch {
@@ -215,7 +210,7 @@ depot.nix.readTree.drvTargets {
 
     nativeBuildInputs = with self; [
       pkg-config
-      nixVersions.nix_2_24
+      # FIXME: nix_2_24 removed
     ];
 
     buildInputs = with self; [
@@ -223,7 +218,7 @@ depot.nix.readTree.drvTargets {
       libsodium
       openssl
       nlohmann_json
-      nixVersions.nix_2_24
+      # FIXME: nix_2_24 removed
     ];
   };
 }

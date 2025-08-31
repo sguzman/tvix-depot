@@ -59,18 +59,4 @@ in
         hsSuper.HFuse;
     };
   };
-
-  haskell = lib.recursiveUpdate super.haskell {
-    packages.ghc8107 = super.haskell.packages.ghc8107.override {
-      overrides = hsSelf: hsSuper: {
-        # TODO(sterni): TODO(grfn): patch xanthous to work with random-fu 0.3.*,
-        # so we can use GHC 9.0.2 and benefit from upstream binary cache.
-        random-fu = hsSelf.callPackage ./extra-pkgs/random-fu-0.2.nix { };
-        rvar = hsSelf.callPackage ./extra-pkgs/rvar-0.2.nix { };
-
-        # TODO(grfn): port to brick 1.4 (EventM gains an additional type argument in 1.0)
-        brick = hsSelf.callPackage ./extra-pkgs/brick-0.73.nix { };
-      };
-    };
-  };
 }

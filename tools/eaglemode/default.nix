@@ -10,7 +10,7 @@ let
     (x: "# Descr =${x}")
     (builtins.filter (s: s != "") (lib.splitString "\n" d));
 
-  configWrapper = pkgs.runCommand "eaglemode-config-wrapper" { } ''
+  configWrapper = pkgs.runCommandCC "eaglemode-config-wrapper" { } ''
     cp ${./wrapper.go} wrapper.go
     export HOME=$PWD
     ${pkgs.go}/bin/go build wrapper.go

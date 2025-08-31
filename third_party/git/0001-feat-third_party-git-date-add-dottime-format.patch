@@ -1,4 +1,4 @@
-From 54ebfe91e3791ca9bb6d3214cedbdff7e8050b89 Mon Sep 17 00:00:00 2001
+From 759a52f8928d022b0fd18d6d3ed52dcc20310d20 Mon Sep 17 00:00:00 2001
 From: Vincent Ambo <tazjin@google.com>
 Date: Mon, 6 Jan 2020 16:00:52 +0000
 Subject: [PATCH] feat(third_party/git/date): add "dottime" format
@@ -22,24 +22,24 @@ a strftime formatting string is not sufficient.
  5 files changed, 27 insertions(+), 1 deletion(-)
 
 diff --git a/Documentation/rev-list-options.adoc b/Documentation/rev-list-options.adoc
-index 785c0786e0..441273bca4 100644
+index d9665d82c8..a7841c9f77 100644
 --- a/Documentation/rev-list-options.adoc
 +++ b/Documentation/rev-list-options.adoc
-@@ -1133,6 +1133,9 @@ omitted.
+@@ -1164,6 +1164,9 @@ omitted.
  1970).  As with `--raw`, this is always in UTC and therefore `-local`
  has no effect.
  
 +`--date=dottime` shows the date in dottime format (rendered as UTC,
 +but suffixed with the local timezone offset if given)
 +
- `--date=format:...` feeds the format `...` to your system `strftime`,
- except for %s, %z, and %Z, which are handled internally.
+ `--date=format:<format>` feeds the _<format>_ to your system `strftime`,
+ except for `%s`, `%z`, and `%Z`, which are handled internally.
  Use `--date=format:%c` to show the date in your system locale's
 diff --git a/builtin/blame.c b/builtin/blame.c
-index c470654c7e..fb17fbec20 100644
+index 5b10e84b66..b7c528b07b 100644
 --- a/builtin/blame.c
 +++ b/builtin/blame.c
-@@ -1042,6 +1042,9 @@ int cmd_blame(int argc,
+@@ -1050,6 +1050,9 @@ int cmd_blame(int argc,
  	case DATE_STRFTIME:
  		blame_date_width = strlen(show_date(0, 0, blame_date_mode)) + 1; /* add the null */
  		break;
@@ -115,5 +115,5 @@ index 53ced36df4..b0dcb19bd2 100755
  check_show 'format:%z' "$TIME" '+0200'
  check_show 'format-local:%z' "$TIME" '+0000'
 -- 
-2.48.1
+2.50.1
 
