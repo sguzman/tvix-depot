@@ -7,7 +7,7 @@
       enable = true;
       devices = [
         "/dev/disk/by-id/wwn-0x5000c500a4859731"
-        "/dev/disk/by-id/wwn-0x5000c500a485c1b5"
+        "/dev/disk/by-id/wwn-0x5000c500a2db3070"
       ];
     };
 
