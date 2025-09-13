@@ -67,7 +67,7 @@ let
     # import is no longer considered a curried primop in Nix > 2.3
     "eval-okay-import-display.nix" = [ nix_2_3 ];
     # Cycle detection and formatting changed sometime after Nix 2.3
-    "eval-okay-cycle-display-cpp-nix-2.13.nix" = [ nix_2_3 ];
+    "eval-okay-cycle-display-cppnix-2.13.nix" = [ nix_2_3 ];
     # builtins.replaceStrings becomes lazier in Nix 2.16
     "eval-okay-replacestrings.nix" = [ nix_2_3 ];
     # builtins.readFileType is added in Nix 2.14
@@ -96,7 +96,7 @@ let
     "eval-okay-dirof.nix" = [ nix_latest_verified ];
   };
 
-  runCppNixLangTests = cpp-nix:
+  runCppNixLangTests = cppnix:
     let
       testCommand = { fileName, type, expectedSuccess, ... }:
         let
@@ -121,7 +121,7 @@ let
             in
             if type == "eval" && expectedSuccess && (expFile == null) then true
             else if builtins.isBool doSkip then doSkip
-            else builtins.any (drv: cpp-nix == drv) doSkip;
+            else builtins.any (drv: cppnix == drv) doSkip;
 
           flagsFile = "${testBase}.flags";
 
@@ -176,9 +176,9 @@ let
     in
 
     pkgs.stdenv.mkDerivation {
-      name = "cpp-${cpp-nix.name}-run-lang-tests";
+      name = "cpp${cppnix.name}-run-lang-tests";
 
-      nativeBuildInputs = [ cpp-nix ];
+      nativeBuildInputs = [ cppnix ];
 
       # Obtain tests via the unpackPhase
       src = testRoot;

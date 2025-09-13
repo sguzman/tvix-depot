@@ -7,10 +7,10 @@ depot.nix.readTree.drvTargets {
   nix_2_3 = self.nix;
   nix =
     let
-      drv = self.enableDebugging (self.callPackage ../../third_party/cpp-nix/package.nix { });
+      drv = self.enableDebugging (self.callPackage ../../third_party/cppnix/package.nix { });
     in
     drv // {
-      # avoid duplicate pipeline step since //3p/cpp-nix exposes this
+      # avoid duplicate pipeline step since //3p/cppnix exposes this
       meta = drv.meta or { } // {
         ci.skip = true;
       };
